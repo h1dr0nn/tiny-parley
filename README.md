@@ -14,7 +14,7 @@ Speech recognition, speaker separation and translation run on the device. Summar
 One folder per recording, in `Documents/Tiny Parley` unless changed in Settings:
 
 ```
-2026-12-30 20.46 Kế hoạch ra mắt/
+2026-12-30 20.46 Launch Plan/
   Minutes.docx
   Transcript.docx
   Audio.m4a
