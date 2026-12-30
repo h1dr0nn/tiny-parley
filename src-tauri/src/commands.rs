@@ -1,6 +1,6 @@
 //! Everything the interface can ask for. Slow ones are async so that the window stays responsive.
 
-use crate::{Model, State, default_folder, settings, settings::Settings, settings::Theme};
+use crate::{Model, State, default_folder, settings, settings::Settings};
 use engine::{
     asr::Lang,
     audio, download, export,
@@ -14,15 +14,18 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 use tauri::{AppHandle, Emitter, Manager};
+#[cfg(not(target_os = "android"))]
 use tauri_plugin_opener::OpenerExt;
 
 type Out<T> = Result<T, String>;
 
-fn text(e: impl Into<anyhow::Error>) -> String {
+pub fn text(e: impl Into<anyhow::Error>) -> String {
     format!("{:#}", e.into())
 }
 
-pub fn theme(t: Theme) -> Option<tauri::Theme> {
+#[cfg(not(target_os = "android"))]
+pub fn theme(t: settings::Theme) -> Option<tauri::Theme> {
+    use settings::Theme;
     match t {
         Theme::Auto => None,
         Theme::Light => Some(tauri::Theme::Light),
@@ -138,7 +141,14 @@ pub fn get(st: tauri::State<State>, id: String) -> Out<Opened> {
 
 #[tauri::command(async)]
 pub fn start(st: tauri::State<State>, options: Start) -> Out<Meeting> {
-    st.engine.start(options).map_err(text)
+    #[cfg(target_os = "android")]
+    crate::phone::prepare(&options).map_err(text)?;
+    let r = st.engine.start(options).map_err(text);
+    #[cfg(target_os = "android")]
+    if r.is_err() {
+        engine::android::tell("cancel", &[]);
+    }
+    r
 }
 
 #[tauri::command(async)]
@@ -149,6 +159,8 @@ pub fn stop(st: tauri::State<State>, id: String) {
 #[tauri::command(async)]
 pub fn pause(st: tauri::State<State>, id: String, paused: bool) {
     st.engine.pause(&id, paused);
+    #[cfg(target_os = "android")]
+    engine::android::tell("paused", &[if paused { "1" } else { "0" }]);
 }
 
 fn done(r: anyhow::Result<Meeting>) -> Out<()> {
@@ -227,13 +239,28 @@ pub fn export(st: tauri::State<State>, id: String, what: String, path: PathBuf) 
     }
 }
 
+/// A folder or a web page, in the program the system has for it.
+#[cfg(not(target_os = "android"))]
+fn open(app: &AppHandle, what: &str) -> Out<()> {
+    if what.starts_with("https://") || what.contains("settings:") || what.contains("systempreferences:") {
+        app.opener().open_url(what, None::<&str>).map_err(text)
+    } else {
+        app.opener().open_path(what, None::<&str>).map_err(text)
+    }
+}
+
+#[cfg(target_os = "android")]
+fn open(_: &AppHandle, what: &str) -> Out<()> {
+    engine::android::call("web", &[what]).map(drop).map_err(text)
+}
+
 #[tauri::command(async)]
 pub fn reveal(app: AppHandle, st: tauri::State<State>, id: Option<String>) -> Out<()> {
     let dir = match id {
         Some(id) => st.engine.store.dir(&id).ok_or("recording not found")?,
         None => st.engine.store.root(),
     };
-    app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(text)
+    open(&app, &dir.to_string_lossy())
 }
 
 #[tauri::command(async)]
@@ -257,6 +284,7 @@ pub fn save_settings(app: AppHandle, st: tauri::State<State>, settings: Settings
         app.asset_protocol_scope().allow_directory(&folder, true).map_err(text)?;
     }
     *st.engine.ui.lock() = settings.lang();
+    #[cfg(not(target_os = "android"))]
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_theme(theme(settings.theme));
     }
@@ -304,6 +332,9 @@ pub fn download_model(app: AppHandle, st: tauri::State<State>, which: Which) -> 
     }
     d.cancel.store(false, Ordering::Relaxed);
     let (name, file) = m.file();
+    // a phone would stop the download when its screen turns off
+    #[cfg(target_os = "android")]
+    let _awake = engine::awake::Awake::hold();
     let which = match m {
         Model::Translation => "translation",
         Model::Summary => "summary",
@@ -327,6 +358,13 @@ pub fn remove_model(st: tauri::State<State>, which: Which) -> Out<()> {
 
 /// Only the pages the interface links to.
 /// Text on the clipboard: pages may not read it themselves without asking the user each time.
+#[cfg(target_os = "android")]
+#[tauri::command(async)]
+pub fn clipboard() -> Out<String> {
+    Err("the page can paste by itself".into())
+}
+
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 pub fn clipboard() -> Out<String> {
     arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(text)
@@ -334,6 +372,7 @@ pub fn clipboard() -> Out<String> {
 
 #[tauri::command(async)]
 pub fn open_link(app: AppHandle, link: String) -> Out<()> {
+    #[cfg(not(target_os = "android"))]
     if link == "licenses" {
         let file = app.path().resource_dir().map_err(text)?.join("LICENSES.md");
         return app.opener().reveal_item_in_dir(file).map_err(text);
@@ -342,12 +381,16 @@ pub fn open_link(app: AppHandle, link: String) -> Out<()> {
         "anthropic" => "https://platform.claude.com/settings/keys",
         "openai" => "https://platform.openai.com/api-keys",
         "gemini" => "https://aistudio.google.com/apikey",
+        #[cfg(target_os = "android")]
+        "sound" => return engine::android::call("permissions", &[]).map(drop).map_err(text),
+        #[cfg(not(target_os = "android"))]
         "sound" if cfg!(windows) => "ms-settings:privacy-microphone",
+        #[cfg(not(target_os = "android"))]
         "sound" => "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
         "capture" => "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
         _ => return Err("unknown link".into()),
     };
-    app.opener().open_url(url, None::<&str>).map_err(text)
+    open(&app, url)
 }
 
 /// Closes the app; recordings in progress are saved and finished at the next start.

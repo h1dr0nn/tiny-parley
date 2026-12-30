@@ -1,0 +1,657 @@
+/* Phones: one column, controls at least 44 px high, menus as sheets at the bottom. The app sets --top and the
+   others to the space the system's bars take. */
+
+[data-os="android"] {
+  --font: "Inter Variable", sans-serif;
+  --top: 0px;
+  --right: 0px;
+  --bottom: 0px;
+  --left: 0px;
+  --row: 56px;
+  --bar-h: calc(var(--top) + var(--row));
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-os="android"] body {
+  font-size: 15px;
+}
+
+[data-os="android"] .window {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 var(--right) 0 var(--left);
+}
+
+[data-os="android"] .toolbar {
+  padding: var(--top) 6px 0;
+  gap: 2px;
+}
+
+[data-os="android"] .toolbar h1 {
+  font-size: 18px;
+  padding-left: 4px;
+}
+
+[data-os="android"] .toolbar h1:first-child {
+  padding-left: 12px;
+  font-size: 21px;
+  font-weight: 650;
+}
+
+/* summary or transcript: a row of its own under the title */
+[data-os="android"] main:has(.toolbar .segmented) {
+  --bar-h: calc(var(--top) + var(--row) + 50px);
+}
+
+[data-os="android"] .toolbar:has(.segmented) {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  row-gap: 0;
+}
+
+[data-os="android"] .toolbar:has(.segmented) > :not(.segmented) {
+  margin-block: 6px;
+}
+
+[data-os="android"] .toolbar .segmented {
+  order: 9;
+  width: calc(100% - 20px);
+  margin: 0 10px;
+}
+
+[data-os="android"] .toolbar > .grow {
+  display: none;
+}
+
+[data-os="android"] .toolbar h1 + .grow {
+  display: block;
+}
+
+[data-os="android"] .title {
+  flex: 1;
+  max-width: none;
+  margin: 0;
+}
+
+[data-os="android"] .title-size,
+[data-os="android"] .title input {
+  font-size: 17px;
+  height: 44px;
+  line-height: 36px;
+}
+
+/* names have a place in the text already */
+[data-os="android"] .toolbar .chips {
+  display: none;
+}
+
+[data-os="android"] .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+
+[data-os="android"] .icon-btn .icon {
+  width: 21px;
+  height: 21px;
+}
+
+[data-os="android"] .btn,
+[data-os="android"] .btn.big {
+  height: 44px;
+  border-radius: 22px;
+  padding: 0 18px;
+}
+
+[data-os="android"] .segmented,
+[data-os="android"] .kind .segmented {
+  display: flex;
+  height: 44px;
+  border-radius: 22px;
+}
+
+[data-os="android"] .segmented button,
+[data-os="android"] .kind .segmented button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+[data-os="android"] .segmented .pill,
+[data-os="android"] .kind .segmented .pill {
+  height: 40px;
+  border-radius: 20px;
+}
+
+[data-os="android"] .field {
+  height: 44px;
+  font-size: 16px;
+  border-radius: 12px;
+}
+
+[data-os="android"] .field.area {
+  height: auto;
+  padding: 11px 13px;
+}
+
+[data-os="android"] .select {
+  height: 44px;
+  border-radius: 22px;
+}
+
+[data-os="android"] .switch {
+  width: 52px;
+  height: 44px;
+  background: none;
+  display: grid;
+  align-items: center;
+  position: relative;
+}
+
+[data-os="android"] .switch::before {
+  content: "";
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 14px;
+  background: var(--off);
+}
+
+[data-os="android"] .switch[aria-checked="true"]::before {
+  background: var(--accent);
+}
+
+[data-os="android"] .switch span {
+  position: relative;
+  width: 28px;
+  height: 24px;
+  border-radius: 12px;
+}
+
+[data-os="android"] .switch[aria-checked="true"] span {
+  transform: translateX(20px);
+}
+
+/* Lists */
+
+[data-os="android"] .scroll {
+  padding-bottom: calc(var(--bottom) + 100px);
+}
+
+[data-os="android"] .scroll.list {
+  padding-inline: 12px;
+}
+
+[data-os="android"] .search {
+  height: 46px;
+  margin: 8px 0 10px;
+  padding: 0 13px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+
+[data-os="android"] .search input {
+  height: 100%;
+  font-size: 16px;
+}
+
+[data-os="android"] .search button {
+  width: 44px;
+  height: 44px;
+  margin-right: -12px;
+  background: none;
+}
+
+[data-os="android"] .entries {
+  padding: 8px 0 0;
+  overflow: visible;
+}
+
+[data-os="android"] .entries h4 {
+  font-size: 13px;
+  padding: 14px 10px 4px;
+}
+
+[data-os="android"] .entry {
+  padding: 11px 10px 12px;
+  gap: 3px;
+  border-radius: 12px;
+}
+
+[data-os="android"] .entry-title {
+  font-size: 16px;
+}
+
+[data-os="android"] :is(.entry-sub, .entry-snippet) {
+  font-size: 13.5px;
+}
+
+/* Forms */
+
+[data-os="android"] .form {
+  padding: 16px 14px 0;
+}
+
+[data-os="android"] .kind {
+  justify-items: stretch;
+  font-size: 14px;
+}
+
+[data-os="android"] .group h3 {
+  font-size: 14px;
+}
+
+[data-os="android"] .row {
+  min-height: 56px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+}
+
+[data-os="android"] .row-text {
+  flex: 1 1 100px;
+}
+
+[data-os="android"] .row > .field.bare {
+  flex: 1.4 1 130px;
+}
+
+[data-os="android"] .row > .field.wide {
+  flex: 1 1 100%;
+  margin-bottom: 6px;
+}
+
+[data-os="android"] .row > .segmented {
+  flex: 1 1 200px;
+}
+
+[data-os="android"] :is(.row small, .group-hint, .working small) {
+  font-size: 13px;
+}
+
+[data-os="android"] .dock {
+  padding: 0 12px calc(var(--bottom) + 14px);
+}
+
+[data-os="android"] .record {
+  height: 54px;
+  border-radius: 27px;
+  padding: 0 28px 0 23px;
+  font-size: 17px;
+}
+
+/* Recording and playback: the picture above, the buttons below */
+
+[data-os="android"] .page {
+  padding: 16px 16px 0;
+}
+
+[data-os="android"] main:has(.live-bar, .player) .scroll {
+  padding-bottom: calc(var(--bottom) + 146px);
+}
+
+[data-os="android"] :is(.live-bar, .player) {
+  height: auto;
+  border-radius: 28px;
+}
+
+[data-os="android"] .live-bar {
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 12px 12px 12px 18px;
+}
+
+[data-os="android"] .live-bar .tracks {
+  flex: 1 0 100%;
+  order: -1;
+  gap: 18px;
+}
+
+[data-os="android"] .live-bar .elapsed {
+  flex: 1;
+}
+
+[data-os="android"] .track small {
+  font-size: 12px;
+}
+
+[data-os="android"] :is(.round, .stop) {
+  height: 48px;
+  border-radius: 24px;
+}
+
+[data-os="android"] .round {
+  width: 48px;
+}
+
+[data-os="android"] .to-end {
+  width: 44px;
+  height: 44px;
+  left: calc(50% - 22px);
+  bottom: calc(var(--bottom) + 142px);
+}
+
+[data-os="android"] .player {
+  display: grid;
+  grid-template-columns: 52px 1fr 44px 54px 44px 1fr 52px;
+  gap: 4px 0;
+  align-items: center;
+  justify-items: center;
+  padding: 10px 14px 8px;
+}
+
+[data-os="android"] .player > .wave {
+  grid-area: 1 / 1 / 2 / -1;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  touch-action: none;
+}
+
+[data-os="android"] .player > :nth-child(1) {
+  grid-area: 2 / 3;
+}
+
+[data-os="android"] .player > .play {
+  grid-area: 2 / 4;
+  width: 48px;
+  height: 48px;
+}
+
+[data-os="android"] .player > :nth-child(3) {
+  grid-area: 2 / 5;
+}
+
+[data-os="android"] .player > :nth-child(4) {
+  grid-area: 2 / 1;
+  color: var(--text);
+}
+
+/* the length: beside the time, as in 00:12 / 03:40 */
+[data-os="android"] .player > :nth-child(6) {
+  grid-area: 2 / 2;
+  justify-self: start;
+}
+
+[data-os="android"] .player .time {
+  font-size: 13px;
+}
+
+[data-os="android"] .player > :nth-child(6)::before {
+  content: "/ ";
+}
+
+[data-os="android"] .player > .speed {
+  grid-area: 2 / 7;
+  height: 44px;
+  min-width: 52px;
+  font-size: 14px;
+}
+
+[data-os="android"] .chip {
+  height: 44px;
+  border-radius: 22px;
+  padding: 0 15px 0 13px;
+  font-size: 14px;
+}
+
+[data-os="android"] .transcript header {
+  align-items: center;
+}
+
+[data-os="android"] .stamp {
+  font-size: 13px;
+}
+
+[data-os="android"] button.stamp {
+  min-width: 52px;
+  height: 44px;
+  margin: -10px 0;
+  text-align: left;
+}
+
+[data-os="android"] .line {
+  font-size: 16px;
+  padding: 5px 46px 5px 10px;
+}
+
+[data-os="android"] .partial .line {
+  padding-right: 10px;
+}
+
+[data-os="android"] .two .line p:first-child {
+  font-size: 18px;
+}
+
+[data-os="android"] .line .tr {
+  font-size: 14.5px;
+}
+
+[data-os="android"] .line-actions {
+  top: -6px;
+  right: 0;
+  opacity: 0.55;
+}
+
+[data-os="android"] .doc table {
+  display: block;
+  overflow-x: auto;
+}
+
+[data-os="android"] .doc td {
+  min-width: 96px;
+}
+
+[data-os="android"] .at {
+  font-size: 13px;
+  line-height: 26px;
+  padding: 0 9px;
+}
+
+[data-os="android"] .empty {
+  min-height: calc(100vh - var(--bar-h) - var(--bottom) - 200px);
+}
+
+[data-os="android"] .summary-edit .field {
+  height: calc(100vh - var(--bar-h) - var(--bottom) - 250px);
+  min-height: 160px;
+}
+
+/* the keyboard leaves no room for the player */
+@media (max-height: 520px) {
+  [data-os="android"] main:has(textarea:focus) .dock {
+    display: none;
+  }
+}
+
+/* Sheets */
+
+.sheet-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(0 0 0 / 0.32);
+  animation: fade 0.15s;
+}
+
+[data-os="android"] .popover {
+  inset: auto 0 0 !important;
+  width: auto;
+  max-height: 82vh;
+  overflow-y: auto;
+  padding: 8px 8px calc(var(--bottom) + 10px);
+  border-radius: 24px 24px 0 0;
+  transform-origin: bottom !important;
+  background: var(--rows);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: rise 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(60%);
+    opacity: 0;
+  }
+}
+
+[data-os="android"] .popover:is(.speaker-edit, .rewrite, .send) {
+  padding: 18px 16px calc(var(--bottom) + 18px);
+}
+
+[data-os="android"] .send .menu {
+  padding: 8px 0 0;
+}
+
+[data-os="android"] .menu {
+  max-width: none;
+  max-height: none;
+}
+
+[data-os="android"] .menu button {
+  min-height: 48px;
+  gap: 12px;
+  padding: 3px 14px;
+  font-size: 16px;
+  border-radius: 14px;
+}
+
+/* where the focus is matters to a keyboard, not to a finger */
+[data-os="android"] .menu button:focus:not(:active) {
+  background: none;
+  color: inherit;
+}
+
+[data-os="android"] .menu button:active {
+  background: var(--fill-2);
+  color: inherit;
+}
+
+[data-os="android"] .menu button.danger {
+  color: var(--red-text) !important;
+}
+
+[data-os="android"] .menu-heading {
+  padding: 10px 14px 4px;
+  font-size: 13px;
+}
+
+[data-os="android"] .checks .menu-heading {
+  padding-left: 14px;
+}
+
+[data-os="android"] .tip {
+  display: none;
+}
+
+/* Settings and messages */
+
+[data-os="android"] .modal {
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-os="android"] .settings {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+[data-os="android"] .settings nav {
+  order: 1;
+  display: flex;
+  gap: 4px;
+  padding: 6px 12px calc(var(--bottom) + 6px);
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+[data-os="android"] .settings {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+[data-os="android"] .settings nav h2 {
+  display: none;
+}
+
+[data-os="android"] .settings .side-row {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  height: 52px;
+  font-size: 12.5px;
+  border-radius: 14px;
+}
+
+[data-os="android"] :is(.settings, .licenses) header {
+  height: var(--bar-h);
+  padding: var(--top) 6px 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+[data-os="android"] :is(.settings, .licenses) header h3 {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+[data-os="android"] .settings-page {
+  padding: 8px 14px 20px;
+}
+
+[data-os="android"] .about {
+  padding: 24px 12px 0;
+}
+
+.licenses {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.licenses > div {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 18px calc(var(--bottom) + 24px);
+  text-align: left;
+}
+
+[data-os="android"] .alert {
+  width: min(330px, calc(100vw - 40px));
+}
+
+[data-os="android"] .alert h2 {
+  font-size: 17px;
+}
+
+[data-os="android"] .alert p {
+  font-size: 14px;
+}
+
+[data-os="android"] .notice {
+  top: auto;
+  left: 14px;
+  right: 14px;
+  bottom: calc(var(--bottom) + 150px);
+  max-width: none;
+}
+
+[data-os="android"] .notice button {
+  width: 44px;
+  height: 44px;
+  margin: -10px -10px -10px auto;
+}
+
+/* a finger leaves the hover colour behind */
+@media (hover: none) {
+  [data-os="android"] :is(.icon-btn, .play, .speed, .select, .entry, .title input):hover:not(:active, :focus, .on) {
+    background: none;
+  }
+
+  [data-os="android"] .side-row:hover:not(:active, [aria-current]) {
+    background: none;
+  }
+
+  [data-os="android"] :is(.btn:not(.primary, .danger, .link), .chip, .round, .search):hover:not(:active) {
+    background: var(--fill);
+  }
+}

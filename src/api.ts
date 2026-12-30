@@ -1,5 +1,8 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
+/** The phone version differs in layout and in what the system allows, not in what it does. */
+export const isPhone = /Android/.test(globalThis.navigator?.userAgent ?? "");
+
 export type Lang = "vi" | "en";
 export type Kind = "meeting" | "translate";
 export type Status = "recording" | "processing" | "ready";
@@ -169,4 +172,10 @@ export const api = {
   clipboard: () => invoke<string>("clipboard"),
   openLink: (link: string) => invoke<void>("open_link", { link }),
   quit: () => invoke<void>("quit"),
+  /** Phone only. Resolves to false when the user went back. */
+  send: (id: string, what: "transcript" | "summary" | "audio", name: string, share: boolean) => invoke<boolean>("send", { id, what, name, share }),
+  look: (theme: "light" | "dark", lang: Lang) => invoke<void>("look", { theme, lang }),
+  insets: () => invoke<string>("insets"),
+  leave: () => invoke<void>("leave"),
+  licenses: () => invoke<string>("licenses"),
 };

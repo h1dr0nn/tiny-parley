@@ -41,15 +41,47 @@ function Line({ e }: { e: Entry }) {
   );
 }
 
-export function Sidebar() {
-  const { t, app, page, go, entries, filter, query, find } = useStore();
+export function Search() {
+  const { t, query, find } = useStore();
   const search = useRef<HTMLInputElement>(null);
+  return (
+    <label className="search">
+      <Icon name="search" size={17} />
+      <input ref={search} value={query} placeholder={t.search} aria-label={t.search} spellCheck={false} onChange={(e) => find(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && find("")} />
+      {query && (
+        <button type="button" aria-label={t.cancel} onClick={() => { find(""); search.current?.focus(); }}>
+          <Icon name="close" size={11} />
+        </button>
+      )}
+    </label>
+  );
+}
+
+/** Recordings that match the search and the filter, by day. */
+export function Entries() {
+  const { t, app, entries, filter, query } = useStore();
   const shown = entries.filter((e) => !filter || e.kind === filter);
   const groups = new Map<string, Entry[]>();
   for (const e of shown) {
     const g = day(e, t, app?.lang ?? "vi");
     groups.set(g, [...(groups.get(g) ?? []), e]);
   }
+  return (
+    <div className="entries">
+      {[...groups].map(([name, list]) => (
+        <section key={name}>
+          <h4>{name}</h4>
+          {list.map((e) => <Line key={e.id} e={e} />)}
+        </section>
+      ))}
+      {!shown.length && <p className="none">{query ? t.noResults : t.noRecordings}</p>}
+    </div>
+  );
+}
+
+export function Sidebar() {
+  const { t, app, page, go, entries, filter } = useStore();
   const filters: { kind: Kind | null; label: string; icon: IconName; color: string }[] = [
     { kind: null, label: t.all, icon: "tray", color: "var(--blue)" },
     { kind: "meeting", label: t.meetings, icon: "people", color: "var(--orange)" },
@@ -66,16 +98,7 @@ export function Sidebar() {
         <span className="grow">{t.newRecording}</span>
         <kbd>{app?.os === "macos" ? "⌘N" : "Ctrl+N"}</kbd>
       </button>
-      <label className="search">
-        <Icon name="search" size={17} />
-        <input ref={search} value={query} placeholder={t.search} aria-label={t.search} spellCheck={false} onChange={(e) => find(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && find("")} />
-        {query && (
-          <button type="button" aria-label={t.cancel} onClick={() => { find(""); search.current?.focus(); }}>
-            <Icon name="close" size={11} />
-          </button>
-        )}
-      </label>
+      <Search />
       <nav className="filters">
         {filters.map((f) => (
           <button key={f.label} type="button" aria-pressed={filter === f.kind} onClick={() => useStore.setState({ filter: f.kind })}>
@@ -85,15 +108,7 @@ export function Sidebar() {
           </button>
         ))}
       </nav>
-      <div className="entries">
-        {[...groups].map(([name, list]) => (
-          <section key={name}>
-            <h4>{name}</h4>
-            {list.map((e) => <Line key={e.id} e={e} />)}
-          </section>
-        ))}
-        {!shown.length && <p className="none">{query ? t.noResults : t.noRecordings}</p>}
-      </div>
+      <Entries />
       <div className="sidebar-bottom">
         <button type="button" className="side-row" aria-haspopup="dialog" onClick={() => useStore.setState({ settings: "general" })}>
           <Icon name="gear" size={17} />

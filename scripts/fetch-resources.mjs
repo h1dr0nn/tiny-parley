@@ -1,5 +1,6 @@
 // Fetches what the app bundles: speech and speaker models, and llama.cpp for this system.
 // Every file is pinned to a revision; files already here and intact are kept. Run: pnpm resources
+// For the phone version, on any system: pnpm resources --android
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -7,7 +8,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync } from "node:zlib";
 
-const mac = process.platform === "darwin";
+const android = process.argv.includes("--android");
+const mac = process.platform === "darwin" && !android;
 const root = join(import.meta.dirname, "../src-tauri/resources");
 const ASR = "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models";
 const SPEAKERS = "https://huggingface.co/avencera/speakrs-models/resolve/67f963b6a1d94fcd4678948237b3cc8bd69bf1d8";
@@ -38,7 +40,9 @@ const bundles = [
   ...[21, 36, 51, 81, 111].map((w) => `wespeaker-chunk-emb-p1s-w${w}`),
 ];
 
-const llama = mac
+const llama = android
+  ? ["android-arm64.tar.gz", "28fba2ec32917a34f7009fa71eb51911a68c6c015415412fe53030f0f6562c22"]
+  : mac
   ? ["macos-arm64.tar.gz", "85c001c5f5dd957c597183fc436972e905a36fdd80bf6c7cf28655ac91af54c0"]
   : ["win-vulkan-x64.zip", "c030a95651ca5daf5d8a56636f00d94f67fc97779bd26741fb53b320a956a07b"];
 
@@ -86,7 +90,8 @@ if (mac) {
   }
 }
 
-const out = join(root, "llama");
+// a phone runs programs only from the libraries of the app package
+const out = android ? join(root, "../gen/android/app/src/main/jniLibs/arm64-v8a") : join(root, "llama");
 const stamp = join(out, "version.txt");
 if (!existsSync(stamp) || readFileSync(stamp, "utf8") !== LLAMA) {
   console.log(`llama.cpp ${LLAMA}`);
@@ -95,18 +100,20 @@ if (!existsSync(stamp) || readFileSync(stamp, "utf8") !== LLAMA) {
   writeFileSync(zip, await get(`https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA}/llama-${LLAMA}-bin-${llama[0]}`, llama[1]));
   mkdirSync(join(tmp, "x"));
   // bsdtar, part of both systems, reads zip and tar.gz
-  const tar = mac ? "tar" : join(process.env.SystemRoot, "System32/tar.exe");
+  const tar = process.platform !== "win32" ? "tar" : join(process.env.SystemRoot, "System32/tar.exe");
   execFileSync(tar, ["-xf", zip, "-C", join(tmp, "x")]);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const all = readdirSync(join(tmp, "x"), { recursive: true, withFileTypes: true }).filter((f) => !f.isDirectory());
-  const wanted = mac
+  const wanted = android
+    ? /^(llama-server|lib(llama-server-impl|llama-common|llama|mtmd|ggml|ggml-base|ggml-cpu-.*)\.so)$/
+    : mac
     ? /^(llama-server|lib(llama|ggml|mtmd).*\.dylib|.*\.metal(lib)?|LICENSE.*)$/
     : /^(llama-server\.exe|(llama-server-impl|llama-common|llama|mtmd|ggml|ggml-base|ggml-vulkan|ggml-cpu-.*|libomp)\.dll|LICENSE.*)$/;
   for (const f of all) {
-    if (wanted.test(f.name)) cpSync(join(f.parentPath, f.name), join(out, f.name), { dereference: false, verbatimSymlinks: true });
+    if (wanted.test(f.name)) cpSync(join(f.parentPath, f.name), join(out, android && f.name === "llama-server" ? "libllama-server.so" : f.name), { dereference: false, verbatimSymlinks: true });
   }
-  if (!mac) {
+  if (!mac && !android) {
     // the C++ runtime next to the program, for computers that do not have it installed
     const vs = "C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe";
     const base = execFileSync(vs, ["-latest", "-products", "*", "-property", "installationPath"], { encoding: "utf8" }).trim();

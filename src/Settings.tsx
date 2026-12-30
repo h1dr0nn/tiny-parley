@@ -1,10 +1,11 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { type ReactNode, useEffect, useState } from "react";
-import { type Lang, type Provider, type Settings as Saved, type Theme, api } from "./api";
+import { type Lang, type Provider, type Settings as Saved, type Theme, api, isPhone } from "./api";
 import { Download } from "./Download";
 import { explain } from "./i18n";
 import { Icon, type IconName } from "./icons";
 import { modelName, writesText } from "./models";
+import { Licenses } from "./phone";
 import { type SettingsTab, useStore } from "./store";
 import { Button, Group, IconButton, Modal, Row, Segmented, Select, Spinner, Switch, TextArea, TextField } from "./ui";
 
@@ -33,12 +34,14 @@ function General({ s }: { s: Saved }) {
             options={[{ value: "auto", label: t.systemLang }, { value: "light", label: t.light }, { value: "dark", label: t.dark }]} />
         </Row>
       </Group>
-      <Group>
-        <Row label={t.folder} hint={<span className="path">{app?.folder}</span>}>
-          <Button onClick={() => void run(api.reveal(null))}>{t.openFolder}</Button>
-          <Button onClick={() => void pick()}>{t.change}</Button>
-        </Row>
-      </Group>
+      {!isPhone && (
+        <Group>
+          <Row label={t.folder} hint={<span className="path">{app?.folder}</span>}>
+            <Button onClick={() => void run(api.reveal(null))}>{t.openFolder}</Button>
+            <Button onClick={() => void pick()}>{t.change}</Button>
+          </Row>
+        </Group>
+      )}
       <Group title={t.commonTerms} hint={t.commonTermsHint}>
         <div className="row stacked"><TextArea label={t.commonTerms} rows={3} value={terms} onChange={setTerms} onDone={doneTerms} placeholder={t.termsHint} /></div>
       </Group>
@@ -46,6 +49,8 @@ function General({ s }: { s: Saved }) {
   );
 }
 
+/** A phone has too little memory for the local model, and no Claude Code. */
+const providers: Provider[] = isPhone ? ["anthropic", "openai", "gemini", "custom"] : ["local", "anthropic", "openai", "gemini", "claudecode", "custom"];
 const cloud: Provider[] = ["anthropic", "openai", "gemini"];
 
 function Models({ s }: { s: Saved }) {
@@ -107,7 +112,7 @@ function Models({ s }: { s: Saved }) {
       <Group title={t.forSummary} hint={hint}>
         <Row label={t.provider}>
           <Select label={t.provider} value={p ?? ""} placeholder={t.none} onChange={(v) => void save({ provider: (v || null) as Provider | null })}
-            options={(["local", "anthropic", "openai", "gemini", "claudecode", "custom"] as Provider[]).map((v) => ({ value: v as string, label: names[v] }))} />
+            options={providers.map((v) => ({ value: v as string, label: names[v] }))} />
         </Row>
         {p === "local" && <Download which="summary" name="Qwen3.5 4B" />}
         {p === "custom" && (
@@ -176,6 +181,7 @@ export function Settings() {
         <p>{t.version} {app.version}</p>
         <p>{t.aboutText}</p>
         <p className="credit">© 2026 h1dr0n · MIT</p>
+        {isPhone && <Licenses />}
       </div>
     ),
   };

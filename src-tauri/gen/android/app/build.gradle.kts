@@ -20,10 +20,26 @@ android {
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.h1dr0n.tinyparley"
-        minSdk = 24
-        targetSdk = 37
+        minSdk = 29
+        targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    // the llama.cpp server is a program: it has to exist as a file to be started
+    packaging.jniLibs.useLegacyPackaging = true
+    // a path to key.properties outside the repository; without it the release build is signed with the debug key
+    val signing = Properties().apply {
+        System.getenv("TINY_PARLEY_SIGNING")?.let { path -> file(path).inputStream().use { load(it) } }
+    }
+    signingConfigs {
+        if (!signing.isEmpty) {
+            create("own") {
+                storeFile = file(signing.getProperty("storeFile"))
+                storePassword = signing.getProperty("password")
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("password")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -39,6 +55,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfig = signingConfigs.findByName("own") ?: signingConfigs.getByName("debug")
             optimization {
                enable = true
             }

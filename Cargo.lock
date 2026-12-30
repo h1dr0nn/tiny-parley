@@ -5009,6 +5009,7 @@ dependencies = [
  "anyhow",
  "arboard",
  "engine",
+ "jni 0.21.1",
  "keyring",
  "log",
  "parking_lot",

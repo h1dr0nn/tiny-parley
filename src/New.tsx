@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Toolbar } from "./Frame";
-import { type Device, type Kind, type Lang, type RunningApp, type Source, api } from "./api";
+import { type Device, type Kind, type Lang, type RunningApp, type Source, api, isPhone } from "./api";
 import { Download } from "./Download";
 import type { IconName } from "./icons";
 import type { Text } from "./i18n";
@@ -16,7 +16,7 @@ const same = (a: Source, b: Source) =>
 /** The last choice, kept while the app is open. */
 let last: { kind: Kind; sources: Source[]; lang: Lang | "auto" } = {
   kind: "meeting",
-  sources: [{ type: "mic", device: null }, { type: "system" }],
+  sources: isPhone ? [{ type: "mic", device: null }] : [{ type: "mic", device: null }, { type: "system" }],
   lang: "auto",
 };
 

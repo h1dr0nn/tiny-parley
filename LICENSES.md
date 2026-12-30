@@ -16,6 +16,8 @@ Tiny Parley is released under the MIT License, © 2026 h1dr0n. It contains or do
 | LLVM OpenMP runtime (used by llama.cpp) | LLVM Project | Apache-2.0 with LLVM exception | https://openmp.llvm.org |
 | Microsoft Visual C++ runtime (Windows only) | Microsoft | Visual Studio redistributable terms | https://visualstudio.microsoft.com |
 | ONNX Runtime | Microsoft | MIT | https://github.com/microsoft/onnxruntime |
+| AndroidX and Material Components (Android only) | The Android Open Source Project, Google | Apache-2.0 | https://github.com/androidx/androidx, https://github.com/material-components/material-components-android |
+| Kotlin standard library (Android only) | JetBrains | Apache-2.0 | https://github.com/JetBrains/kotlin |
 | Inter (typeface) | The Inter Project Authors | OFL-1.1 | https://github.com/rsms/inter |
 | Tauri | Tauri Programme | Apache-2.0 or MIT | https://github.com/tauri-apps/tauri |
 | React | Meta Platforms | MIT | https://github.com/facebook/react |

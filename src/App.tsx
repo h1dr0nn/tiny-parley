@@ -2,7 +2,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 import { setZoom, shortcut, useMenuBar } from "./AppMenu";
 import { WindowButtons } from "./Frame";
+import { isPhone } from "./api";
 import { New } from "./New";
+import { List, usePhone } from "./phone";
 import { Recording } from "./Recording";
 import { Settings } from "./Settings";
 import { Sidebar } from "./Sidebar";
@@ -15,10 +17,9 @@ export function App() {
   const narrow = useStore((s) => s.narrow);
 
   useMenuBar();
+  usePhone();
 
   useEffect(() => {
-    setZoom(Number(localStorage.getItem("zoom")) || 1);
-    const w = getCurrentWindow();
     const s = useStore.getState();
     void s
       .init()
@@ -27,7 +28,9 @@ export function App() {
         const [id] = useStore.getState().app?.active ?? [];
         if (id) s.go({ name: "recording", id });
       })
-      .finally(() => void w.show());
+      .finally(() => !isPhone && void getCurrentWindow().show());
+    if (isPhone) return;
+    setZoom(Number(localStorage.getItem("zoom")) || 1);
     const focus = () => document.documentElement.classList.toggle("unfocused", !document.hasFocus());
     window.addEventListener("focus", focus);
     window.addEventListener("blur", focus);
@@ -65,6 +68,20 @@ export function App() {
   }, [app]);
 
   if (!app) return null;
+  if (isPhone) {
+    return (
+      <div className="window">
+        <main>
+          {page.name === "list" && <List />}
+          {page.name === "new" && <New />}
+          {page.name === "recording" && <Recording key={page.id} id={page.id} />}
+        </main>
+        <Settings />
+        <Notice />
+        <Alert />
+      </div>
+    );
+  }
   return (
     <div className={narrow ? "window narrow" : "window"}>
       {!narrow && <Sidebar />}

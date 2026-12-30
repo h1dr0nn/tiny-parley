@@ -5,7 +5,7 @@ import { type Block, type Inline, parse } from "./markdown";
 import { useStore } from "./store";
 import { Button, Empty, Popover, Select, Spinner, TextArea } from "./ui";
 
-function Doc({ text, onSeek }: { text: string; onSeek: (t: number) => void }) {
+export function Doc({ text, onSeek }: { text: string; onSeek: (t: number) => void }) {
   const blocks = useMemo(() => parse(text), [text]);
   const inl = (x: Inline[]): ReactNode =>
     x.map((i, n) => {

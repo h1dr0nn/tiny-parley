@@ -1,6 +1,8 @@
 //! Desktop shell: windows, settings, model downloads and the commands the interface calls.
 
 mod commands;
+#[cfg(target_os = "android")]
+mod phone;
 mod settings;
 
 use engine::{
@@ -103,6 +105,11 @@ impl State {
 }
 
 fn default_folder(app: &AppHandle) -> PathBuf {
+    // private to the app: other apps get a copy when the user exports or shares one
+    #[cfg(target_os = "android")]
+    if let Ok(d) = data_dir(app) {
+        return d.join("recordings");
+    }
     let p = app.path();
     p.document_dir().or_else(|_| p.home_dir()).unwrap_or_default().join("Tiny Parley")
 }
@@ -123,11 +130,17 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     start_log(&data);
     let settings_path = data.join("settings.json");
     let mut settings = Settings::load(&settings_path);
-    let resources = app.path().resource_dir()?;
     let models = data.join("models");
+    #[cfg(target_os = "android")]
+    let (speech, llama) = phone::bundled(&data)?;
+    #[cfg(not(target_os = "android"))]
+    let (speech, llama) = {
+        let resources = app.path().resource_dir()?;
+        (resources.join("models"), resources.join("llama"))
+    };
     let paths = Paths {
-        models: resources.join("models"),
-        llama: resources.join("llama"),
+        models: speech,
+        llama,
         translation_model: models.join(Model::Translation.file().0),
         summary_model: models.join(Model::Summary.file().0),
     };
@@ -139,6 +152,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         Arc::new(move |id: &str, event: Event| {
             let Some(app) = state.get() else { return };
             let ready = matches!(event, Event::Ready);
+            #[cfg(target_os = "android")]
+            phone::follow(app, id, &event);
             let _ = app.emit("engine", Message { id, event });
             if ready {
                 after_recording(app, id);
@@ -166,12 +181,20 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         quitting: AtomicBool::new(false),
     });
     let _ = state.set(handle.clone());
+    #[cfg(target_os = "android")]
+    phone::stop_with(engine.clone());
     engine.warm_up();
     engine.resume_unfinished();
     open_window(&handle, &settings)?;
     Ok(())
 }
 
+#[cfg(target_os = "android")]
+fn open_window(app: &AppHandle, _: &Settings) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, "main", WebviewUrl::default()).build().map(drop)
+}
+
+#[cfg(not(target_os = "android"))]
 fn open_window(app: &AppHandle, s: &Settings) -> tauri::Result<()> {
     let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("Tiny Parley")
@@ -218,8 +241,11 @@ fn start_log(dir: &std::path::Path) {
     let _ = WriteLogger::init(LevelFilter::Info, c.build(), f);
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let app = tauri::Builder::default();
+    #[cfg(not(target_os = "android"))]
+    let app = app
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -227,7 +253,8 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_opener::init());
+    let app = app
         .invoke_handler(tauri::generate_handler![
             commands::state,
             commands::clipboard,
@@ -259,6 +286,16 @@ pub fn run() {
             commands::remove_model,
             commands::open_link,
             commands::quit,
+            #[cfg(target_os = "android")]
+            phone::send,
+            #[cfg(target_os = "android")]
+            phone::look,
+            #[cfg(target_os = "android")]
+            phone::insets,
+            #[cfg(target_os = "android")]
+            phone::leave,
+            #[cfg(target_os = "android")]
+            phone::licenses,
         ])
         .on_window_event(|w, e| {
             if let WindowEvent::CloseRequested { api, .. } = e {

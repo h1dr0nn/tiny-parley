@@ -1,0 +1,6 @@
+{
+  "bundle": {
+    "resources": { "resources/llama": null, "../LICENSES.md": null },
+    "android": { "minSdkVersion": 29 }
+  }
+}

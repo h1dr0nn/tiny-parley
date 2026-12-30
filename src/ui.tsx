@@ -11,6 +11,7 @@ import { Fragment,
 } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
+import { isPhone } from "./api";
 import { useStore } from "./store";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -185,6 +186,8 @@ export function Popover(p: { anchor: RefObject<HTMLElement | null>; onClose: () 
   }, [p.anchor, p.align]);
   useEffect(() => {
     const down = (e: PointerEvent) => {
+      // what lies behind a phone's sheet is covered, and pressing the cover closes it
+      if (isPhone) return;
       const t = e.target as Element;
       if (box.current?.contains(t) || p.anchor.current?.contains(t)) return;
       // a menu opened from inside this one is outside its element
@@ -204,9 +207,12 @@ export function Popover(p: { anchor: RefObject<HTMLElement | null>; onClose: () 
     };
   }, [p.anchor]);
   return createPortal(
-    <div ref={box} className={cx("popover", p.className)} style={style} role={p.role ?? "dialog"}>
-      {p.children}
-    </div>,
+    <>
+      {isPhone && <div className="sheet-cover" onClick={() => close.current()} />}
+      <div ref={box} className={cx("popover", p.className)} style={style} role={p.role ?? "dialog"}>
+        {p.children}
+      </div>
+    </>,
     document.body,
   );
 }
@@ -217,7 +223,7 @@ export type Item =
   | { heading: string }
   | "line";
 
-function MenuList({ items, onClose, checks, onBack, quiet }: { items: Item[]; onClose: () => void; checks?: boolean; onBack?: () => void; quiet?: boolean }) {
+export function MenuList({ items, onClose, checks, onBack, quiet }: { items: Item[]; onClose: () => void; checks?: boolean; onBack?: () => void; quiet?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState<{ i: number; keys: boolean } | null>(null);
   const from = useRef<HTMLButtonElement>(null);

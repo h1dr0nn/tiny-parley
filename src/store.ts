@@ -10,8 +10,9 @@ import {
   type Opened,
   type Settings,
   api,
+  isPhone,
 } from "./api";
-import { type Text, explain, texts } from "./i18n";
+import { type Text, explain, textsOf } from "./i18n";
 
 /** What a recording in progress shows on top of the saved data. */
 export interface Live {
@@ -28,7 +29,9 @@ export interface Live {
 const HISTORY = 48;
 const quiet = (): Live => ({ elapsed: 0, paused: false, levels: [], history: [], partial: {}, lost: {}, step: null });
 
-export type Page = { name: "new" } | { name: "recording"; id: string };
+/** On a phone the list of recordings is a page of its own, and the first one. */
+export type Page = { name: "list" } | { name: "new" } | { name: "recording"; id: string };
+export const home: Page = { name: isPhone ? "list" : "new" };
 export type SettingsTab = "general" | "models" | "about";
 
 export interface Ask {
@@ -80,8 +83,8 @@ let noticeTimer = 0;
 
 export const useStore = create<Store>((set, get) => ({
   app: null,
-  t: texts.en,
-  page: { name: "new" },
+  t: textsOf("en"),
+  page: home,
   filter: null,
   query: "",
   entries: [],
@@ -112,7 +115,7 @@ export const useStore = create<Store>((set, get) => ({
 
   refresh: async () => {
     const [app, entries] = await Promise.all([api.state(), api.list(get().query)]);
-    set({ app, entries, t: texts[app.lang] });
+    set({ app, entries, t: textsOf(app.lang) });
   },
 
   reload: async () => {
@@ -120,14 +123,14 @@ export const useStore = create<Store>((set, get) => ({
     if (p.name === "recording") {
       const m = await api.get(p.id).catch(() => null);
       const now = get().page;
-      if (now.name === "recording" && now.id === p.id) set(m ? { open: m } : { open: null, page: { name: "new" } });
+      if (now.name === "recording" && now.id === p.id) set(m ? { open: m } : { open: null, page: home });
     }
     set({ entries: await api.list(get().query) });
   },
 
   go: (page) => {
     const now = get().page;
-    if (page.name === now.name && (page.name === "new" || (now.name === "recording" && now.id === page.id))) return;
+    if (page.name === now.name && (page.name !== "recording" || (now.name === "recording" && now.id === page.id))) return;
     set((s) => ({ page, open: null, past: [...s.past, now].slice(-50), ahead: [] }));
     if (page.name === "recording") void get().reload();
   },
@@ -157,7 +160,11 @@ export const useStore = create<Store>((set, get) => ({
       await p;
       return true;
     } catch (e) {
-      get().tell(explain(e, get().t), true);
+      const { t, tell } = get();
+      // Android does not ask again after a second refusal, so the way out is its settings
+      if (/microphone not allowed/.test(String(e))) {
+        set({ ask: { title: t.micAsk, text: t.micAskHint, ok: t.openSettings, run: () => void get().run(api.openLink("sound")) } });
+      } else tell(explain(e, t), true);
       return false;
     }
   },

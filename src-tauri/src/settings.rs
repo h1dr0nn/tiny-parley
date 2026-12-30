@@ -60,15 +60,34 @@ impl Settings {
     }
 }
 
+#[cfg(target_os = "android")]
+fn name(p: Provider) -> anyhow::Result<String> {
+    Ok(serde_json::to_value(p)?.as_str().unwrap_or_default().to_string())
+}
+
+#[cfg(target_os = "android")]
+pub fn key(p: Provider) -> String {
+    let read = || engine::android::call("key", &[&name(p)?]);
+    read().inspect_err(|e| log::error!("key: {e:#}")).ok().flatten().unwrap_or_default()
+}
+
+#[cfg(target_os = "android")]
+pub fn set_key(p: Provider, key: &str) -> anyhow::Result<()> {
+    engine::android::call("setKey", &[&name(p)?, key.trim()]).map(drop)
+}
+
+#[cfg(not(target_os = "android"))]
 fn entry(p: Provider) -> anyhow::Result<keyring::Entry> {
     let name = serde_json::to_value(p)?;
     Ok(keyring::Entry::new("Tiny Parley", name.as_str().unwrap())?)
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn key(p: Provider) -> String {
     entry(p).and_then(|e| Ok(e.get_password()?)).unwrap_or_default()
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn set_key(p: Provider, key: &str) -> anyhow::Result<()> {
     let e = entry(p)?;
     if key.trim().is_empty() {

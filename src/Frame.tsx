@@ -1,7 +1,8 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type ReactNode, useEffect, useState } from "react";
 import { AppMenu } from "./AppMenu";
-import { useStore } from "./store";
+import { isPhone } from "./api";
+import { home, useStore } from "./store";
 import { IconButton } from "./ui";
 
 /** Minimise, maximise and close as Windows has them. On macOS the system draws its own. */
@@ -50,10 +51,10 @@ export function Corner() {
 }
 
 export function Toolbar({ children }: { children?: ReactNode }) {
-  const narrow = useStore((s) => s.narrow);
+  const { narrow, t, go } = useStore();
   return (
     <header className="toolbar" data-tauri-drag-region>
-      {narrow && <Corner />}
+      {isPhone ? <IconButton icon="back" label={t.back} onClick={() => go(home)} /> : narrow && <Corner />}
       {children}
     </header>
   );

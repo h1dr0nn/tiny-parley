@@ -1,12 +1,13 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type Opened, api } from "./api";
+import { type Opened, api, isPhone } from "./api";
 import { Toolbar } from "./Frame";
 import { Icon, PauseIcon } from "./icons";
 import { clock, explain, length } from "./i18n";
 import { sourceName } from "./New";
 import { Player, usePlayback } from "./Player";
-import { type Live, speakerName, useStore } from "./store";
+import { Send } from "./phone";
+import { type Live, home, speakerName, useStore } from "./store";
 import { Rewrite, Summary } from "./Summary";
 import { Follow, SpeakerChip, Transcript } from "./Transcript";
 import { Empty, type Item, MenuButton, Segmented, Spinner } from "./ui";
@@ -157,7 +158,7 @@ function Finished({ m }: { m: Opened }) {
       ? ([{ label: m.summary ? t.rewriteMenu : t.writeSummary, icon: "refresh", onClick: () => { setTab("summary"); setEdit(false); setRewrite(true); } }] as Item[])
       : []),
     { label: t.copy, icon: "copy", onClick: copy },
-    { label: t.openFolder, icon: "folder", onClick: () => void run(api.reveal(m.id)) },
+    ...(isPhone ? [] : ([{ label: t.openFolder, icon: "folder", onClick: () => void run(api.reveal(m.id)) }] as Item[])),
     "line",
     {
       label: t.trash,
@@ -173,7 +174,7 @@ function Finished({ m }: { m: Opened }) {
             danger: true,
             run: () => {
               // the file must not be open in the player when it is moved
-              go({ name: "new" });
+              go(home);
               window.setTimeout(() => void run(api.trash(m.id)).then(refresh), 150);
             },
           },
@@ -195,7 +196,7 @@ function Finished({ m }: { m: Opened }) {
         <span className="grow" data-tauri-drag-region />
         <Segmented label={t.transcript} value={tab} onChange={(v) => { setTab(v); setEdit(false); }}
           options={[{ value: "summary", label: t.summary }, { value: "transcript", label: t.transcript }]} />
-        <MenuButton icon="share" label={t.exportMenu} items={exports} align="end" />
+        {isPhone ? <Send m={m} /> : <MenuButton icon="share" label={t.exportMenu} items={exports} align="end" />}
       </Toolbar>
       <div className="scroll" key={tab}>
         <div className="page">

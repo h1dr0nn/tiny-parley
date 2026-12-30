@@ -1,5 +1,5 @@
 import { type ReactNode, memo, useEffect, useRef, useState } from "react";
-import { type Opened, type Segment, api } from "./api";
+import { type Opened, type Segment, api, isPhone } from "./api";
 import { Icon } from "./icons";
 import { clock } from "./i18n";
 import { type Live, speakerColor, speakerName, useStore } from "./store";
@@ -95,7 +95,17 @@ const Line = memo(function Line({ m, s, on, onSeek }: { m: Opened; s: Segment; o
     <div className="line" data-on={on || undefined}>
       <p lang={s.lang} onClick={onSeek && (() => !window.getSelection()?.toString() && onSeek(s.start))}>{s.text}</p>
       {m.kind === "translate" && <p lang={s.lang === "vi" ? "en" : "vi"} className="tr">{s.translation ?? (m.status === "ready" ? "" : "…")}</p>}
-      {m.status === "ready" && (
+      {m.status === "ready" && isPhone && (
+        <span className="line-actions">
+          <MenuButton icon="more" label={t.more} items={() => [
+            ...(onSeek ? [{ label: t.playFrom, icon: "waves" as const, onClick: () => onSeek(s.start) }] : []),
+            { label: t.edit, icon: "pencil", onClick: () => setEdit(true) },
+            "line",
+            ...who(),
+          ]} />
+        </span>
+      )}
+      {m.status === "ready" && !isPhone && (
         <span className="line-actions">
           <MenuButton icon="people" label={t.saidBy} items={who} align="end" />
           <IconButton icon="pencil" label={t.edit} onClick={() => setEdit(true)} />

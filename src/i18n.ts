@@ -1,4 +1,4 @@
-import type { Lang } from "./api";
+import { type Lang, isPhone } from "./api";
 
 const vi = {
   newRecording: "Bản ghi mới",
@@ -199,6 +199,11 @@ const vi = {
   maximize: "Phóng to",
   close: "Đóng",
   openSettings: "Mở cài đặt hệ thống",
+  micAsk: "Chưa được dùng micro",
+  micAskHint: "Cho phép quyền Micro trong cài đặt của app rồi bắt đầu lại.",
+  saveFile: "Lưu vào máy",
+  shareFile: "Chia sẻ",
+  playFrom: "Phát từ đây",
   errors: {
     mic: "Không mở được micro. Kiểm tra quyền dùng micro và thiết bị.",
     disk: "Không ghi được vào ổ đĩa. Kiểm tra dung lượng trống.",
@@ -211,6 +216,7 @@ const vi = {
     closed: "Nguồn âm thanh đã đóng giữa chừng. Phần ghi trước đó vẫn đầy đủ.",
     login: "Claude Code trên máy này chưa đăng nhập.",
     app: "Ứng dụng này đã đóng. Hãy chọn lại nguồn âm thanh.",
+    phoneAudio: "Chưa được phép ghi âm thanh điện thoại. Hãy cho phép khi Android hỏi, hoặc bỏ nguồn này.",
   },
 };
 
@@ -415,6 +421,11 @@ const en: Text = {
   maximize: "Zoom",
   close: "Close",
   openSettings: "Open System Settings",
+  micAsk: "The microphone is not allowed",
+  micAskHint: "Allow Microphone in the app's settings, then start again.",
+  saveFile: "Save to Files",
+  shareFile: "Share",
+  playFrom: "Play From Here",
   errors: {
     mic: "The microphone could not be opened. Check its permission and connection.",
     disk: "The disk could not be written to. Check the free space.",
@@ -427,15 +438,49 @@ const en: Text = {
     closed: "The audio sources closed early. Everything before that is complete.",
     login: "Claude Code on this computer is signed out.",
     app: "That app has closed. Choose the audio source again.",
+    phoneAudio: "Phone audio was not allowed. Allow it when Android asks, or remove this source.",
   },
 };
 
-export const texts: Record<Lang, Text> = { vi, en };
+const viPhone: Partial<Text> = {
+  system: "Âm thanh điện thoại",
+  systemHint: "Video, nhạc và app khác đang phát. Không ghi được cuộc gọi, và app nào không cho phép thì cũng không. Android sẽ hỏi quyền ghi màn hình, nhưng app chỉ dùng âm thanh.",
+  computer: "Điện thoại",
+  translationModelNeed: "Cần tải một lần để dịch. Sau đó dịch hoàn toàn trên điện thoại, không cần mạng.",
+  needModelHint: "Dùng tài khoản Claude, OpenAI, Gemini của bạn, hoặc một máy chủ khác.",
+  trash: "Xoá bản ghi",
+  trashAsk: "Xoá bản ghi này?",
+  trashHint: "Xoá hẳn file ghi âm, transcript và tóm tắt khỏi điện thoại. Không khôi phục được.",
+  aiHint: "AI viết tóm tắt sau khi ghi xong. Nhận giọng, tách người nói và dịch luôn chạy trên điện thoại.",
+  keySaved: "Đã mã hoá bằng Android Keystore",
+  openSettings: "Mở Cài Đặt",
+  aboutText: "Nhận giọng nói bằng TinyASR, tách người nói bằng pyannote community-1, dịch bằng Hy-MT3. Tất cả chạy trên điện thoại này.",
+};
+
+const enPhone: Partial<Text> = {
+  system: "Phone Audio",
+  systemHint: "Videos, music and other apps. Calls cannot be recorded, and neither can apps that do not allow it. Android asks about recording the screen, but only the sound is used.",
+  computer: "Phone",
+  translationModelNeed: "Needed once for translation. After that it runs entirely on this phone, without internet.",
+  needModelHint: "Use your Claude, OpenAI or Gemini account, or another server.",
+  trash: "Delete Recording",
+  trashAsk: "Delete this recording?",
+  trashHint: "Removes the audio, transcript and summary from this phone for good. This cannot be undone.",
+  aiHint: "The AI writes the summary after a recording. Speech, speakers and translation always run on this phone.",
+  keySaved: "Encrypted with the Android Keystore",
+  openSettings: "Open Settings",
+  aboutText: "Speech recognition by TinyASR, speakers by pyannote community-1, translation by Hy-MT3. All of it runs on this phone.",
+};
+
+const texts: Record<Lang, Text> = isPhone ? { vi: { ...vi, ...viPhone }, en: { ...en, ...enPhone } } : { vi, en };
+
+export const textsOf = (lang: Lang) => texts[lang];
 
 /** Backend errors are technical English: the common ones get a sentence that says what to do. */
 export function explain(e: unknown, t: Text): string {
   const s = String(e instanceof Error ? e.message : e);
   const known: [RegExp, string][] = [
+    [/phone audio/, t.errors.phoneAudio],
     [/Claude Code: .*(authenticat|log ?in|OAuth)/i, t.errors.login],
     [/^40[13]\b/, t.errors.key],
     [/no model attached|no model selected/, t.errors.noModel],
