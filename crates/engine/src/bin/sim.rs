@@ -1,5 +1,7 @@
 //! Records WAV files in real time through the whole engine and prints what the app would show.
 //!   sim <models> <llama> <gguf> <out> <meeting|translate> <mic.wav|-> [remote.wav]
+//! STEPS changes things on the way, each after so many seconds: "8 0=other.wav; 16 1=off; 20 to=en"
+//! RESUME=1 records nothing and finishes what a crash left in <out>. TRASH=1 throws the recording away at the end.
 use engine::{asr::Lang, audio::Source, llm::{Llm, Provider}, recorder::*, store::Kind};
 use std::{sync::Arc, time::Duration};
 
@@ -19,9 +21,21 @@ fn main() {
         }
         e => println!("    {}", format!("{e:?}").chars().take(220).collect::<String>()),
     });
+    let sha = std::env::var("SHA").unwrap_or_default();
     let file = |p: &str| ModelFile { path: p.into(), sha256: String::new() };
-    let paths = Paths { models: a[1].clone().into(), llama: a[2].clone().into(), translation_model: file(&a[3]), summary_model: file(&std::env::var("SUMMARY").unwrap_or_default()) };
+    let paths = Paths { models: a[1].clone().into(), llama: a[2].clone().into(), translation_model: ModelFile { sha256: sha, ..file(&a[3]) }, summary_model: file(&std::env::var("SUMMARY").unwrap_or_default()) };
     let e = Engine::new(a[4].as_ref(), paths, Lang::Vi, emit).unwrap();
+    if std::env::var("RESUME").is_ok() {
+        let left = e.store.unfinished();
+        println!("--- unfinished: {left:?}");
+        e.resume_unfinished();
+        for id in left {
+            done.recv_timeout(Duration::from_secs(300)).unwrap();
+            let m = e.store.get(&id).unwrap();
+            println!("{:?} {:.1}s\n{}", m.status, m.duration, engine::export::transcript_text(&m, Lang::Vi));
+        }
+        return;
+    }
     let mut sources = vec![];
     let mut secs = 0f32;
     for (i, f) in a[6..].iter().enumerate().filter(|x| x.1 != "-") {
@@ -31,7 +45,21 @@ fn main() {
     }
     let kind = if a[5] == "translate" { Kind::Translate } else { Kind::Meeting };
     let m = e.start(Start { kind, title: String::new(), lang: None, sources, target: None, terms: vec![] }).unwrap();
-    std::thread::sleep(Duration::from_secs_f32(secs + 1.5));
+    let began = std::time::Instant::now();
+    let wait = |s: f32| std::thread::sleep(Duration::from_secs_f32(s).saturating_sub(began.elapsed()));
+    for step in std::env::var("STEPS").unwrap_or_default().split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        let (at, what) = step.split_once(' ').unwrap();
+        let (key, value) = what.split_once('=').unwrap();
+        wait(at.parse().unwrap());
+        let r = if key == "to" {
+            e.set_target(&m.id, match value { "en" => Some(Lang::En), "vi" => Some(Lang::Vi), _ => None })
+        } else {
+            let track: usize = key.parse().unwrap();
+            e.set_source(&m.id, track, (value != "off").then(|| Source::File { path: value.into(), mic: track == 0 }))
+        };
+        println!("--- {step}: {r:?}");
+    }
+    wait(secs + 1.5);
     println!("--- stop");
     let t = std::time::Instant::now();
     e.stop(&m.id);
@@ -57,5 +85,8 @@ fn main() {
         for f in std::fs::read_dir(d).unwrap().flatten() {
             println!("{} {}", f.path().display(), f.metadata().unwrap().len());
         }
+    }
+    if std::env::var("TRASH").is_ok() {
+        println!("--- trash: {:?}, folder left: {}", e.trash(&m.id), dir.exists());
     }
 }
