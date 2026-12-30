@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { type Entry, type Kind, api } from "./api";
+import { type Entry, type Kind, api, isPhone } from "./api";
 import { Icon, type IconName } from "./icons";
 import { type Text, clock, length } from "./i18n";
 import { askTrash, useStore } from "./store";
@@ -34,8 +34,8 @@ function Line({ e }: { e: Entry }) {
     void run(api.setTitle(e.id, title)).then(reload).then(() => setName(null));
   };
   const items: Item[] = [
-    { label: t.rename, icon: "pencil", hint: "F2", onClick: rename },
-    { label: t.openFolder, icon: "folder", onClick: () => void run(api.reveal(e.id)) },
+    { label: t.rename, icon: "pencil", hint: isPhone ? undefined : "F2", onClick: rename },
+    ...(isPhone ? [] : ([{ label: t.openFolder, icon: "folder", onClick: () => void run(api.reveal(e.id)) }] as Item[])),
     "line",
     { label: t.trash, icon: "trash", danger: true, disabled: e.status !== "ready", onClick: () => askTrash(e.id) },
   ];
@@ -75,7 +75,7 @@ function Line({ e }: { e: Entry }) {
         if (x.key === "Delete" && e.status === "ready") askTrash(e.id);
       }}
     >
-      <button type="button" className="entry" ref={box} aria-current={on || undefined} onClick={() => go({ name: "recording", id: e.id })} onDoubleClick={rename}>
+      <button type="button" className="entry" ref={box} aria-current={on || undefined} onClick={() => go({ name: "recording", id: e.id })} onDoubleClick={isPhone ? undefined : rename}>
         <span className="entry-title">{e.title}</span>
         {sub}
         {e.snippet && <span className="entry-snippet">{e.snippet}</span>}

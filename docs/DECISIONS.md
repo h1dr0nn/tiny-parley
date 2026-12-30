@@ -19,3 +19,9 @@
 **Window frame follows the system.** Traffic lights and the system menu bar on macOS. Caption buttons on the right and a menu button on Windows. Both show the same commands, defined once in `src/AppMenu.tsx`.
 
 **The interface is drawn with our own controls**, so both systems look the same and nothing falls back to browser widgets.
+
+**Android asks only for what is recorded.** A source that is turned on during a recording goes through the same steps as at the start: permission, Android's question about recording other apps, then the type of the foreground service. When phone audio is turned off, or stopped from the status bar, screen sharing ends and the service gives that type up, because Android refuses to renew it.
+
+**The Android package leaves out the Core ML models.** On a Mac they are in the same folder; `tauri.android.conf.json` names the files a phone can use.
+
+**Deleting on Android is final.** The app's own files have no system trash, so the labels say delete.

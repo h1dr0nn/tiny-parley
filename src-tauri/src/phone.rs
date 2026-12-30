@@ -50,6 +50,12 @@ pub fn prepare(s: &Start) -> anyhow::Result<()> {
     call("prepare", &[flag(mic), flag(system)]).map(drop)
 }
 
+/// The same for a source that is changed during a recording.
+pub fn allow(s: &Source) -> anyhow::Result<()> {
+    let flag = |on: bool| if on { "1" } else { "0" };
+    call("allow", &[flag(s.is_mic()), flag(*s == Source::System)]).map(drop)
+}
+
 /// Keeps the notification true: once nothing is being recorded any more, only processing is left.
 pub fn follow(app: &AppHandle, id: &str, e: &Event) {
     if matches!(e, Event::Progress { step: "speakers" })

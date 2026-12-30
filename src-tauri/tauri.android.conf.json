@@ -1,6 +1,14 @@
 {
   "bundle": {
-    "resources": { "resources/llama": null, "../LICENSES.md": null },
+    "resources": {
+      "resources/llama": null,
+      "../LICENSES.md": null,
+      "resources/models": null,
+      "resources/models/*.*": "models/",
+      "resources/models/speakrs/*.npy": "models/speakrs/",
+      "resources/models/speakrs/*.safetensors": "models/speakrs/",
+      "resources/models/speakrs/*.txt": "models/speakrs/"
+    },
     "android": { "minSdkVersion": 29 }
   }
 }

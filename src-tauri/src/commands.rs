@@ -166,7 +166,14 @@ pub fn pause(st: tauri::State<State>, id: String, paused: bool) {
 /// Changes a source of a running recording; without one it is turned off.
 #[tauri::command(async)]
 pub fn set_source(st: tauri::State<State>, id: String, track: usize, source: Option<audio::Source>) -> Out<()> {
-    st.engine.set_source(&id, track, source).map_err(text)
+    #[cfg(target_os = "android")]
+    if let Some(s) = &source {
+        crate::phone::allow(s).map_err(text)?;
+    }
+    let r = st.engine.set_source(&id, track, source).map_err(text);
+    #[cfg(target_os = "android")]
+    engine::android::tell("unused", &[]);
+    r
 }
 
 #[tauri::command(async)]
@@ -372,7 +379,6 @@ pub fn remove_model(st: tauri::State<State>, which: Which) -> Out<()> {
     std::fs::remove_file(st.models.join(Model::from(which).file().0)).map_err(text)
 }
 
-/// Only the pages the interface links to.
 /// Text on the clipboard: pages may not read it themselves without asking the user each time.
 #[cfg(target_os = "android")]
 #[tauri::command(async)]
@@ -386,6 +392,7 @@ pub fn clipboard() -> Out<String> {
     arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(text)
 }
 
+/// Only the pages the interface links to.
 #[tauri::command(async)]
 pub fn open_link(app: AppHandle, link: String) -> Out<()> {
     #[cfg(not(target_os = "android"))]

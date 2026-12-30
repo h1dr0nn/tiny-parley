@@ -72,10 +72,12 @@ object Phone {
   fun call(name: String, a: Array<String>): String? {
     when (name) {
       "prepare" -> prepare(a[0] == "1", a[1] == "1")
+      "allow" -> allow(a[0] == "1", a[1] == "1")
+      "unused" -> unused()
       "cancel" -> work { if (tickets > 0) { tickets--; jobs-- } }
       "hold" -> work { if (tickets > 0) tickets-- else jobs++ }
       "release" -> work { jobs-- }
-      "ended" -> work { if (tickets == 0) { types = PROCESSING; endProjection() } }
+      "ended" -> work { if (tickets == 0) { recording = false; uses = 0; endProjection() } }
       "paused" -> work { paused = a[0] == "1" }
       "mics" -> return microphones()
       "open" -> return open(a[0], a[1])
@@ -168,7 +170,11 @@ object Phone {
 
   /** Jobs that were announced by prepare and have not begun. */
   private var tickets = 0
-  @Volatile var types = PROCESSING
+
+  /** What is being recorded, as service types. */
+  @Volatile private var uses = 0
+  val types get() = if (uses == 0) PROCESSING else uses
+  @Volatile var recording = false
     private set
   @Volatile var paused = false
     private set
@@ -178,8 +184,6 @@ object Phone {
     private set
   @Volatile private var shown = CompletableFuture<Unit>()
   private var awake: PowerManager.WakeLock? = null
-
-  val recording get() = types != PROCESSING
 
   @SuppressLint("WakelockTimeout") // as long as the work takes
   @Synchronized
@@ -197,7 +201,8 @@ object Phone {
       app.stopService(service)
       awake?.release()
       awake = null
-      types = PROCESSING
+      uses = 0
+      recording = false
       paused = false
       endProjection()
     }
@@ -208,39 +213,77 @@ object Phone {
     if (problem == null) shown.complete(Unit) else shown.completeExceptionally(problem)
   }
 
+  private const val MICROPHONE = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+  private const val PROJECTION = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+
   /** Asks for whatever the chosen sources need and puts up the notification. */
   private fun prepare(mic: Boolean, system: Boolean) {
+    val consent = consent(system)
+    serve(mic, system, consent) {
+      if (!recording) {
+        since = System.currentTimeMillis()
+        recording = true
+      }
+      tickets++
+      jobs++
+    }
+  }
+
+  /** The same for a source that is turned on during a recording. */
+  private fun allow(mic: Boolean, system: Boolean) {
+    val consent = consent(system)
+    serve(mic, system, consent) { check(recording) { "the recording has ended" } }
+  }
+
+  /** The answer to the system's question about recording other apps, when it had to be asked. */
+  private fun consent(system: Boolean): ActivityResult? {
     // recording what other apps play needs this one too
     if (!ask(Manifest.permission.RECORD_AUDIO)) throw SecurityException("microphone not allowed")
     // recording works without it, only the notification stays hidden
     if (Build.VERSION.SDK_INT >= 33) ask(Manifest.permission.POST_NOTIFICATIONS)
-    var consent: ActivityResult? = null
-    if (system && projection == null) {
-      val m = app.getSystemService(MediaProjectionManager::class.java)
-      consent = show(
-        if (Build.VERSION.SDK_INT >= 34) m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-        else m.createScreenCaptureIntent()
-      )
-      if (consent?.resultCode != Activity.RESULT_OK || consent.data == null) throw SecurityException("phone audio not allowed")
-    }
+    if (!system || projection != null) return null
+    val m = app.getSystemService(MediaProjectionManager::class.java)
+    val r = show(
+      if (Build.VERSION.SDK_INT >= 34) m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+      else m.createScreenCaptureIntent()
+    )
+    if (r?.resultCode != Activity.RESULT_OK || r.data == null) throw SecurityException("phone audio not allowed")
+    return r
+  }
+
+  /** Android wants the service to name what is recorded before a device is opened. */
+  private fun serve(mic: Boolean, system: Boolean, consent: ActivityResult?, begin: () -> Unit) {
     val began = CompletableFuture<Unit>()
-    work {
-      if (!recording) {
-        since = System.currentTimeMillis()
-        types = 0
-      }
-      if (mic) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-      if (system) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-      tickets++
-      jobs++
-      shown = began
-    }
+    var before = Triple(0, 0, 0)
+    var changed = false
     try {
+      work {
+        val now = Triple(uses, tickets, jobs)
+        begin()
+        before = now
+        changed = true
+        if (mic) uses = uses or MICROPHONE
+        if (system) uses = uses or PROJECTION
+        shown = began
+      }
       began.get(8, TimeUnit.SECONDS)
       if (consent != null) startProjection(consent)
     } catch (e: Exception) {
-      work { tickets--; jobs--; if (jobs > 0 && recorders.isEmpty()) types = PROCESSING }
+      if (changed) work {
+        // only what was added here: another recording may have ended meanwhile
+        uses = uses and before.first
+        if (tickets > before.second) { tickets--; jobs-- }
+        if (jobs > 0 && recorders.isEmpty() && tickets == 0) recording = false
+      }
       throw IllegalStateException("the recording service did not start: ${(e.cause ?: e).message}")
+    }
+  }
+
+  /** After a source was turned off: the screen is not shared longer than needed. */
+  private fun unused() = work {
+    if (fromPhone.isEmpty() && uses and MICROPHONE != 0) {
+      uses = uses and PROJECTION.inv()
+      endProjection()
     }
   }
 
@@ -257,7 +300,10 @@ object Phone {
     )
     p.registerCallback(object : MediaProjection.Callback() {
       override fun onStop() {
-        if (projection === p) projection = null
+        if (projection !== p) return
+        projection = null
+        // Android refuses the service this type from now on
+        work { uses = uses and PROJECTION.inv() }
       }
     }, main)
     projection = p
