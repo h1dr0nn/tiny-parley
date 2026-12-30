@@ -56,9 +56,6 @@ pub struct Speaker {
     pub key: String,
     #[serde(default)]
     pub name: Option<String>,
-    /// The person at this computer.
-    #[serde(default)]
-    pub me: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -127,10 +124,7 @@ impl Meeting {
         if let Some(n) = &s.name {
             return n.clone();
         }
-        if s.me {
-            return if vi { "Tôi".into() } else { "Me".into() };
-        }
-        let n = self.speakers[..=i].iter().filter(|s| !s.me).count();
+        let n = i + 1;
         if vi { format!("Người nói {n}") } else { format!("Speaker {n}") }
     }
 
@@ -148,7 +142,7 @@ impl Meeting {
             std::mem::take(&mut self.speakers).into_iter().map(|s| (s.key.clone(), s)).collect();
         self.speakers = order
             .into_iter()
-            .map(|k| old.remove(&k).unwrap_or(Speaker { key: k, name: None, me: false }))
+            .map(|k| old.remove(&k).unwrap_or(Speaker { key: k, name: None }))
             .collect();
     }
 }
@@ -461,8 +455,8 @@ pub(crate) mod tests {
             target: None,
             terms: vec![],
             speakers: vec![
-                Speaker { key: "0-0".into(), name: None, me: true },
-                Speaker { key: "1-0".into(), name: None, me: false },
+                Speaker { key: "0-0".into(), name: None },
+                Speaker { key: "1-0".into(), name: None },
             ],
             segments: vec![a, b],
             peaks: vec![],
@@ -546,8 +540,8 @@ pub(crate) mod tests {
     #[test]
     fn names_speakers() {
         let m = sample("x");
-        assert_eq!(m.speaker_name(Some("0-0"), Lang::Vi), "Tôi");
-        assert_eq!(m.speaker_name(Some("1-0"), Lang::Vi), "Người nói 1");
+        assert_eq!(m.speaker_name(Some("0-0"), Lang::Vi), "Người nói 1");
+        assert_eq!(m.speaker_name(Some("1-0"), Lang::Vi), "Người nói 2");
         assert_eq!(m.speaker_name(None, Lang::En), "Unknown");
     }
 }

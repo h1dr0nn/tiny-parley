@@ -26,8 +26,6 @@ pub enum TranslationView {
     Two,
     /// One pane, all of it in the language translated to.
     One,
-    /// What was said, with its translation next to it.
-    Beside,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

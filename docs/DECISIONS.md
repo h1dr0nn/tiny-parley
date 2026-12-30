@@ -6,7 +6,7 @@
 
 **Speakers are decided twice.** Live labels come from a quick online method. When recording ends, speakrs with pyannote community-1 goes over the whole recording and corrects them. On a computer without an NVIDIA card this runs at 3 to 4 times real time, so an hour takes 15 to 20 minutes.
 
-**One track per source.** A microphone and the computer's audio are recognised separately, so talking over each other loses nothing and the user is known without voice matching.
+**One track per source.** A microphone and the computer's audio are recognised separately, so talking over each other loses nothing.
 
 **Local models through llama-server.** A separate process on a random port with a random key. A crash in it cannot take the recording down. Vulkan covers all graphics cards. One summary model runs at a time. The translation model may run beside it: making a summary wait for another conversation to end would be worse, and llama.cpp moves layers to the processor when the graphics card is full.
 
@@ -32,4 +32,6 @@
 
 **The app icon is one Icon Composer document**, `design/AppIcon.icon`, with a light and a dark version. `scripts/icons.py` draws the other sizes from the same shapes.
 
-**A running translation is shown in two panes**, all English above all Vietnamese, so each reader follows one language. Settings has two other layouts: one pane in one language, or originals with their translation beside them. A finished recording always shows originals with translations, which is what checking and editing need.
+**A translated conversation has three panes.** On the left what was said, by whom, each sentence in its own language. On the right all of it in English above all of it in Vietnamese, as plain text without names. Settings can reduce the right side to one language. A pane never mixes languages except the one on the left. Phones show the two languages while recording and the conversation afterwards.
+
+**Nobody is taken to be the user.** The loudest voice in the microphone used to be called "Me", which was a guess and often wrong with several people in a room. Everyone is a numbered speaker until named.

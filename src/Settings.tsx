@@ -37,7 +37,7 @@ function General({ s }: { s: Saved }) {
       <Group hint={t.translationViewHints[s.translationView]}>
         <Row label={t.translationView}>
           <Select<TranslationView> label={t.translationView} value={s.translationView} onChange={(translationView) => void save({ translationView })}
-            options={(["two", "one", "beside"] as const).map((value) => ({ value, label: t.translationViews[value] }))} />
+            options={(["two", "one"] as const).map((value) => ({ value, label: t.translationViews[value] }))} />
         </Row>
       </Group>
       {!isPhone && (

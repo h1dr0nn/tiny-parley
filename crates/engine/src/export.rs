@@ -286,7 +286,7 @@ mod tests {
         let m = sample("Họp");
         assert_eq!(
             transcript_text(&m, Lang::Vi),
-            "[00:00] Tôi: Chào cả nhà.\n    → Hello everyone.\n[01:05] Người nói 1: Good morning.\n"
+            "[00:00] Người nói 1: Chào cả nhà.\n    → Hello everyone.\n[01:05] Người nói 2: Good morning.\n"
         );
         assert!(srt(&m).starts_with("1\n00:00:00,000 --> 00:00:01,400\nChào cả nhà.\nHello everyone.\n\n2\n00:01:05"));
         assert_eq!(stamp(3725.0), "1:02:05");

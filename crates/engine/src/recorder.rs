@@ -416,7 +416,6 @@ impl Engine {
         let emit = |e: Event| (self.emit)(id, e);
         let tracks = m.sources.len();
         let mics: Vec<bool> = m.sources.iter().map(Source::is_mic).collect();
-        let online = mics.iter().any(|m| *m) && mics.iter().any(|m| !*m);
         let mut mix = Wav::create(&dir.join("data/mix.wav"), HI)?;
         let mut raw =
             (0..tracks).map(|i| Wav::create(&dir.join(format!("data/{i}.wav")), SR)).collect::<Result<Vec<_>>>()?;
@@ -483,7 +482,7 @@ impl Engine {
 
             // labels
             {
-                let (emit, next_id, mics, done) = (&emit, &next_id, &mics, &done);
+                let (emit, next_id, done) = (&emit, &next_id, &done);
                 let elapsed = &elapsed;
                 let speakers = self.paths.models.join("speakrs");
                 let back = utt_tx.clone();
@@ -549,8 +548,7 @@ impl Engine {
                                     if let Some(k) = &s.speaker
                                         && !m.speakers.iter().any(|x| x.key == *k)
                                     {
-                                        let me = online && mics[track] && !m.speakers.iter().any(|x| x.me);
-                                        m.speakers.push(Speaker { key: k.clone(), name: None, me });
+                                        m.speakers.push(Speaker { key: k.clone(), name: None });
                                         new_speaker = Some(m.speakers.clone());
                                     }
                                     let at = m.segments.partition_point(|x| x.start <= s.start);
@@ -582,9 +580,7 @@ impl Engine {
                                             write(s);
                                         }
                                     }
-                                    let me = m.speakers.iter().any(|s| s.me);
                                     m.tidy_speakers();
-                                    keep_me(m, me && online, &mics);
                                     speakers = m.speakers.clone();
                                 });
                                 emit(Event::Speakers { speakers, changed });
@@ -867,9 +863,6 @@ impl Engine {
     /// Final speakers from a full pass over each track.
     fn label(&self, m: &mut Meeting, dir: &Path) -> Result<()> {
         let mut d = Diarizer::open(&self.paths.models.join("speakrs"))?;
-        let had_me = m.speakers.iter().any(|s| s.me);
-        let mics: Vec<bool> = m.sources.iter().map(Source::is_mic).collect();
-        let online = mics.iter().any(|m| *m) && mics.iter().any(|m| !*m);
         let mut next_id = m.segments.iter().map(|s| s.id).max().unwrap_or(0) + 1;
         let mut out = vec![];
         for track in 0..m.sources.len() {
@@ -908,7 +901,6 @@ impl Engine {
         out.sort_by(|a, b| a.start.total_cmp(&b.start));
         m.segments = out;
         m.tidy_speakers();
-        keep_me(m, had_me || online, &mics);
         Ok(())
     }
 
@@ -1024,12 +1016,8 @@ impl Engine {
     /// Gives everything `from` said to `to`.
     pub fn merge_speakers(&self, id: &str, from: &str, to: &str) -> Result<Meeting> {
         self.edit(id, |m| {
-            let was_me = m.speakers.iter().any(|s| s.key == from && s.me);
             for s in m.segments.iter_mut().filter(|s| s.speaker.as_deref() == Some(from)) {
                 s.speaker = Some(to.into());
-            }
-            if let Some(s) = m.speakers.iter_mut().find(|s| s.key == to) {
-                s.me |= was_me;
             }
             m.tidy_speakers();
         })
@@ -1122,24 +1110,6 @@ enum Job {
     Final { track: usize, id: u32, lang: Lang, text: String },
     Partial { track: usize, lang: Lang, text: String },
     Clear { track: usize },
-}
-
-/// In a call, the voice heard most in the microphone is the user.
-fn keep_me(m: &mut Meeting, wanted: bool, mics: &[bool]) {
-    m.speakers.iter_mut().for_each(|s| s.me = false);
-    let Some(mic) = mics.iter().position(|x| *x).filter(|_| wanted) else { return };
-    let time = |k: &str| -> f32 {
-        m.segments.iter().filter(|s| s.speaker.as_deref() == Some(k)).map(|s| s.end - s.start).sum()
-    };
-    let best = m
-        .speakers
-        .iter()
-        .filter(|s| s.key.starts_with(&format!("{mic}-")))
-        .max_by(|a, b| time(&a.key).total_cmp(&time(&b.key)))
-        .map(|s| s.key.clone());
-    if let Some(s) = m.speakers.iter_mut().find(|s| Some(&s.key) == best.as_ref()) {
-        s.me = true;
-    }
 }
 
 /// Keeps the sum of tracks inside the file's range without hard clipping.

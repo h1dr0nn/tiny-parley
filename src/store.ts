@@ -325,14 +325,13 @@ export function askTrash(id: string) {
   });
 }
 
-/** Default names: people at the other end are numbered in the order they first spoke. */
+/** Default names: people are numbered in the order they first spoke. */
 export function speakerName(m: { speakers: Opened["speakers"] }, key: string | null, t: Text): string {
   const i = m.speakers.findIndex((s) => s.key === key);
   const s = m.speakers[i];
   if (!s) return t.unknown;
   if (s.name) return s.name;
-  if (s.me) return t.me;
-  return `${t.speaker} ${m.speakers.slice(0, i + 1).filter((x) => !x.me).length}`;
+  return `${t.speaker} ${i + 1}`;
 }
 
 export function speakerColor(m: { speakers: Opened["speakers"] }, key: string | null): string {

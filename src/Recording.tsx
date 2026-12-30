@@ -121,7 +121,7 @@ function Running({ m }: { m: Opened }) {
   const recording = m.status === "recording";
   const empty = !m.segments.length && !Object.keys(live?.partial ?? {}).length;
   const view = useStore((s) => s.app?.settings.translationView);
-  const panes = recording && m.kind === "translate" && !empty && view !== "beside";
+  const panes = recording && m.kind === "translate";
   return (
     <>
       <Toolbar>
@@ -132,7 +132,7 @@ function Running({ m }: { m: Opened }) {
       {panes ? (
         <div className="split-view">
           <div className="page"><Quick m={m} /></div>
-          <Split m={m} live={live} one={view === "one"} />
+          <Split m={m} live={live} one={view === "one"} empty={empty ? <Empty icon="waves" title={live?.paused ? t.paused : t.listening} text={t.listeningHint} /> : undefined} />
         </div>
       ) : <Follow on={recording}>
         <div className="page">
@@ -221,6 +221,15 @@ function Finished({ m }: { m: Opened }) {
     new Date(m.started).toLocaleTimeString(app?.lang, { hour: "2-digit", minute: "2-digit", hour12: false }),
     length(m.duration, t),
   ];
+  const head = (
+    <>
+      <div className="facts">
+        <p>{facts.join(" · ")}</p>
+        <span className="chips">{m.speakers.map((s) => <SpeakerChip key={s.key} m={m} id={s.key} share={talk.get(s.key)} />)}</span>
+      </div>
+      {m.problem && <p className="problem"><Icon name="warning" size={16} />{explain(m.problem, t)}</p>}
+    </>
+  );
   return (
     <>
       <Toolbar>
@@ -232,13 +241,13 @@ function Finished({ m }: { m: Opened }) {
           options={[{ value: "summary", label: t.summary }, { value: "transcript", label: t.transcript }]} />
         {isPhone ? <Send m={m} /> : <MenuButton icon="share" label={t.exportMenu} items={exports} align="end" />}
       </Toolbar>
-      <div className="scroll" key={tab}>
+      {tab === "transcript" && m.kind === "translate" && m.segments.length ? (
+        <div className="split-view" key={tab}>
+          <Split m={m} one={app?.settings.translationView === "one"} time={player.time} onSeek={seek} head={head} />
+        </div>
+      ) : <div className="scroll" key={tab}>
         <div className="page">
-          <div className="facts">
-            <p>{facts.join(" · ")}</p>
-            <span className="chips">{m.speakers.map((s) => <SpeakerChip key={s.key} m={m} id={s.key} share={talk.get(s.key)} />)}</span>
-          </div>
-          {m.problem && <p className="problem"><Icon name="warning" size={16} />{explain(m.problem, t)}</p>}
+          {head}
           {tab === "summary" ? (
             <Summary m={m} onSeek={seek} edit={edit} setEdit={setEdit} />
           ) : m.segments.length ? (
@@ -247,7 +256,7 @@ function Finished({ m }: { m: Opened }) {
             <Empty icon="mic" title={t.noSpeech} text={t.noSpeechHint} />
           )}
         </div>
-      </div>
+      </div>}
       <Player m={m} p={player} />
     </>
   );

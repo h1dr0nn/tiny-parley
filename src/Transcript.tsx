@@ -101,7 +101,7 @@ const Line = memo(function Line({ m, s, on, onSeek }: { m: Opened; s: Segment; o
   return (
     <div className="line" data-on={on || undefined}>
       <p lang={s.lang} onClick={onSeek && (() => !window.getSelection()?.toString() && onSeek(s.start))}>{s.text}</p>
-      {m.kind === "translate" && <p lang={into(m, s.lang) ?? undefined} className="tr">{s.translation ?? (m.status === "ready" || !into(m, s.lang) ? "" : "…")}</p>}
+      {isPhone && s.translation && <p lang={into(m, s.lang) ?? undefined} className="tr">{s.translation}</p>}
       {m.status === "ready" && isPhone && (
         <span className="line-actions">
           <MenuButton icon="more" label={t.more} items={() => [
@@ -122,49 +122,50 @@ const Line = memo(function Line({ m, s, on, onSeek }: { m: Opened; s: Segment; o
   );
 });
 
-/** The whole conversation in one language, whoever spoke which. What was not translated stays as it was said. */
-function InLang({ m, live, lang }: { m: Opened; live?: Live; lang: Lang }) {
-  const { t } = useStore();
-  const show = (s: { lang: Lang; text: string; translation?: string }) => {
-    if (s.lang === lang) return <p lang={lang}>{s.text}</p>;
-    if (s.translation) return <p lang={lang}>{s.translation}</p>;
-    return into(m, s.lang) === lang ? <p className="dim">…</p> : <p lang={s.lang} className="dim">{s.text}</p>;
-  };
+/** The whole conversation in one language, as plain text. What was not translated stays as it was said. */
+function InLang({ m, live, lang, current, onSeek }: { m: Opened; live?: Live; lang: Lang; current?: number; onSeek?: (t: number) => void }) {
+  const text = (s: { lang: Lang; text: string; translation?: string }) =>
+    s.lang === lang ? s.text : s.translation || (into(m, s.lang) === lang && m.status === "recording" ? "…" : s.text);
   return (
-    <div className="transcript">
-      {turns(m.segments).map((b) => (
-        <section key={b[0].id}>
-          <header>
-            <span className="who" style={{ color: speakerColor(m, b[0].speaker) }}>{speakerName(m, b[0].speaker, t)}</span>
-            <span className="stamp num">{clock(b[0].start)}</span>
-          </header>
-          <div>{b.map((s) => <div key={s.id} className="line">{show(s)}</div>)}</div>
-        </section>
+    <div className="plain">
+      {m.segments.map((s) => (
+        <p key={s.id} data-on={s.id === current || undefined} onClick={onSeek && (() => !window.getSelection()?.toString() && onSeek(s.start))}>{text(s)}</p>
       ))}
-      {Object.entries(live?.partial ?? {}).map(([track, p]) => (
-        <section key={`p${track}`} className="partial"><div className="line">{show(p)}</div></section>
-      ))}
+      {Object.entries(live?.partial ?? {}).map(([track, p]) => <p key={`p${track}`} className="partial">{text(p)}</p>)}
     </div>
   );
 }
 
-/** A running translation in panes of one language each: English above Vietnamese, or only the one that is read. */
-export function Split({ m, live, one }: { m: Opened; live?: Live; one: boolean }) {
+/** A translated conversation: as it was said on the left, all of it in each language on the right. */
+export function Split({ m, live, one, time, onSeek, head, empty }: {
+  m: Opened; live?: Live; one: boolean; time?: number; onSeek?: (t: number) => void; head?: ReactNode; empty?: ReactNode;
+}) {
   const { t, app } = useStore();
-  const langs: Lang[] = one ? [m.target ?? app?.lang ?? "en"] : ["en", "vi"];
+  const shown: Lang[] = one ? [m.target ?? app?.lang ?? "en"] : ["en", "vi"];
+  const current = spoken(m, time);
+  const on = m.status === "recording";
   return (
-    <div className="panes">
-      {langs.map((lang) => (
-        <section key={lang} className="pane" aria-label={lang === "en" ? t.english : t.vietnamese}>
-          <h2>{lang === "en" ? t.english : t.vietnamese}</h2>
-          <div className="pane-body">
-            <Follow on><div className="page"><InLang m={m} live={live} lang={lang} /></div></Follow>
-          </div>
-        </section>
-      ))}
+    <div className="panes" data-live={on || undefined}>
+      <section className="pane talk" aria-label={t.original}>
+        <Follow on={on}><div className="page">{head}{empty ?? <Transcript m={m} live={live} time={time} onSeek={onSeek} />}</div></Follow>
+      </section>
+      <div className="langs">
+        {shown.map((lang) => (
+          <section key={lang} className="pane" aria-label={lang === "en" ? t.english : t.vietnamese}>
+            <h2>{lang === "en" ? t.english : t.vietnamese}</h2>
+            <div className="pane-body">
+              <Follow on={on}><div className="page"><InLang m={m} live={live} lang={lang} current={current} onSeek={onSeek} /></div></Follow>
+            </div>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
+
+/** The sentence that is playing. */
+const spoken = (m: Opened, time?: number) =>
+  time == null || time === 0 ? undefined : m.segments.findLast((s) => s.start <= time + 0.05 && time <= s.end + 0.6)?.id;
 
 /** One block per turn: consecutive sentences by the same person. */
 function turns(segments: Segment[]): Segment[][] {
@@ -180,10 +181,10 @@ function turns(segments: Segment[]): Segment[][] {
 export function Transcript({ m, time, onSeek, live, tail }: { m: Opened; time?: number; onSeek?: (t: number) => void; live?: Live; tail?: ReactNode }) {
   const { t } = useStore();
   const blocks = turns(m.segments);
-  const current = time == null || time === 0 ? undefined : m.segments.findLast((s) => s.start <= time + 0.05 && time <= s.end + 0.6)?.id;
+  const current = spoken(m, time);
   const partial = Object.entries(live?.partial ?? {});
   return (
-    <div className={m.kind === "translate" ? "transcript two" : "transcript"}>
+    <div className="transcript">
       {blocks.map((b) => (
         <section key={b[0].id}>
           <header>
@@ -201,7 +202,6 @@ export function Transcript({ m, time, onSeek, live, tail }: { m: Opened; time?: 
         <section key={`p${track}`} className="partial">
           <div className="line">
             <p lang={p.lang}>{p.text}</p>
-            {m.kind === "translate" && <p className="tr">{p.translation || (into(m, p.lang) ? "…" : "")}</p>}
           </div>
         </section>
       ))}

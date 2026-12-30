@@ -174,7 +174,7 @@ fn summary(a: &[String]) {
         let (who, text) = rest.split_once(": ").unwrap();
         let start = t.split(':').fold(0.0, |s, n| s * 60.0 + n.parse::<f32>().unwrap());
         if !m.speakers.iter().any(|s| s.key == who) {
-            m.speakers.push(Speaker { key: who.into(), name: Some(who.into()), me: false });
+            m.speakers.push(Speaker { key: who.into(), name: Some(who.into()) });
         }
         m.duration = start;
         m.segments.push(Segment {

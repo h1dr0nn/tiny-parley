@@ -465,12 +465,10 @@
   padding-right: 10px;
 }
 
-[data-os="android"] .two .line p:first-child {
-  font-size: 18px;
-}
-
 [data-os="android"] .line .tr {
+  margin-top: 2px;
   font-size: 14.5px;
+  color: var(--text-2);
 }
 
 [data-os="android"] .line-actions {
@@ -606,7 +604,15 @@
   border-radius: 24px;
 }
 
-/* Two languages, one above the other */
+/* A translation: the two languages while it runs, the conversation afterwards. All three do not fit. */
+
+[data-os="android"] .panes {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-os="android"] :is(.panes[data-live] > .talk, .panes:not([data-live]) > .langs) {
+  display: none;
+}
 
 [data-os="android"] .split-view {
   padding-bottom: calc(var(--bottom) + 150px);
