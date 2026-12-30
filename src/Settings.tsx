@@ -176,7 +176,7 @@ export function Settings() {
     models: <Models s={s} />,
     about: (
       <div className="about">
-        <img src="/icon.png" width={96} height={96} alt="" />
+        <span className="app-icon" />
         <h2>Tiny Parley</h2>
         <p>{t.version} {app.version}</p>
         <p>{t.aboutText}</p>

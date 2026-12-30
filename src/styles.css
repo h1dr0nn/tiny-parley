@@ -1817,6 +1817,16 @@ button.stamp:hover {
   line-height: 1.55;
 }
 
+.app-icon {
+  width: 96px;
+  height: 96px;
+  background: url("/icon.png") center / contain no-repeat;
+}
+
+[data-theme="dark"] .app-icon {
+  background-image: url("/icon-dark.png");
+}
+
 .about h2 {
   font-size: 22px;
   font-weight: 650;
