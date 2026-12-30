@@ -37,14 +37,16 @@ pub fn theme(t: settings::Theme) -> Option<tauri::Theme> {
 #[serde(rename_all = "lowercase")]
 pub enum Which {
     Translation,
-    Summary,
+    Gemma,
+    Qwen,
 }
 
 impl From<Which> for Model {
     fn from(w: Which) -> Model {
         match w {
             Which::Translation => Model::Translation,
-            Which::Summary => Model::Summary,
+            Which::Gemma => Model::Gemma,
+            Which::Qwen => Model::Qwen,
         }
     }
 }
@@ -68,7 +70,10 @@ pub struct AppState {
     per_app: bool,
     version: &'static str,
     translation: ModelState,
-    summary: ModelState,
+    gemma: ModelState,
+    qwen: ModelState,
+    /// Which of these two writes summaries.
+    local_model: &'static str,
     claude_code: bool,
     /// Providers with a stored key.
     keys: Vec<Provider>,
@@ -90,13 +95,15 @@ pub fn state(st: tauri::State<State>) -> AppState {
     let settings = st.settings.lock().clone();
     AppState {
         lang: settings.lang(),
+        local_model: st.local_model(&settings).name(),
         settings,
         folder: st.engine.store.root(),
         os: std::env::consts::OS,
         per_app: audio::PER_APP,
         version: env!("CARGO_PKG_VERSION"),
         translation: model_state(&st, Model::Translation),
-        summary: model_state(&st, Model::Summary),
+        gemma: model_state(&st, Model::Gemma),
+        qwen: model_state(&st, Model::Qwen),
         claude_code: llm::claude_path().is_some(),
         keys: [Provider::Anthropic, Provider::OpenAi, Provider::Gemini, Provider::Custom]
             .into_iter()
@@ -358,10 +365,7 @@ pub fn download_model(app: AppHandle, st: tauri::State<State>, which: Which) -> 
     // a phone would stop the download when its screen turns off
     #[cfg(target_os = "android")]
     let _awake = engine::awake::Awake::hold();
-    let which = match m {
-        Model::Translation => "translation",
-        Model::Summary => "summary",
-    };
+    let which = m.name();
     let r = download::fetch(&file, &st.models.join(name), &d.cancel, &mut |have| {
         let _ = app.emit("download", Progress { which, have, size: file.size });
     });

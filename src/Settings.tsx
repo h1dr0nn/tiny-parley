@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { type ReactNode, useEffect, useState } from "react";
 import { type Lang, type Provider, type Settings as Saved, type Theme, api, isPhone } from "./api";
-import { Download } from "./Download";
+import { Download, modelNames, summaryModels } from "./Download";
 import { explain } from "./i18n";
 import { Icon, type IconName } from "./icons";
 import { modelName, writesText } from "./models";
@@ -61,8 +61,8 @@ function General({ s }: { s: Saved }) {
   );
 }
 
-/** A phone has too little memory for the local model, and no Claude Code. */
-const providers: Provider[] = isPhone ? ["anthropic", "openai", "gemini", "custom"] : ["local", "anthropic", "openai", "gemini", "claudecode", "custom"];
+/** There is no Claude Code on a phone. */
+const providers: Provider[] = isPhone ? ["local", "anthropic", "openai", "gemini", "custom"] : ["local", "anthropic", "openai", "gemini", "claudecode", "custom"];
 const cloud: Provider[] = ["anthropic", "openai", "gemini"];
 
 function Models({ s }: { s: Saved }) {
@@ -122,13 +122,19 @@ function Models({ s }: { s: Saved }) {
         <Group title={t.forSpeech}><Row label="TinyASR" hint={t.builtIn} /></Group>
         <Group title={t.forSpeakers}><Row label="pyannote community-1" hint={t.builtIn} /></Group>
       </div>
-      <Group title={t.forTranslation}><Download which="translation" name="Hy-MT3 1.8B" hint={t.translationModelNeed} /></Group>
+      <Group title={t.forTranslation}><Download which="translation" hint={t.translationModelNeed} /></Group>
       <Group title={t.forSummary} hint={hint}>
         <Row label={t.provider}>
           <Select label={t.provider} value={p ?? ""} placeholder={t.none} onChange={(v) => void save({ provider: (v || null) as Provider | null })}
             options={providers.map((v) => ({ value: v as string, label: names[v] }))} />
         </Row>
-        {p === "local" && <Download which="summary" name="Qwen3.5 4B" />}
+        {p === "local" && summaryModels.length > 1 && summaryModels.every((m) => app[m].ready) && (
+          <Row label={t.model}>
+            <Select label={t.model} value={app.localModel} onChange={(m) => void save({ models: { ...s.models, local: m } }).then(refresh)}
+              options={summaryModels.map((m) => ({ value: m, label: modelNames[m] }))} />
+          </Row>
+        )}
+        {p === "local" && summaryModels.map((m) => <Download key={m} which={m} />)}
         {p === "custom" && (
           <Row label={t.address}>
             <TextField className="wide" label={t.address} value={url} onChange={setUrl} onDone={doneUrl} placeholder="http://localhost:11434/v1" />

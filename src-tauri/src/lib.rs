@@ -26,10 +26,24 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Windo
 #[derive(Clone, Copy)]
 pub enum Model {
     Translation,
-    Summary,
+    /// Summaries, small enough for a phone.
+    Gemma,
+    /// Summaries, for computers.
+    Qwen,
 }
 
 impl Model {
+    /// The ones that write summaries.
+    pub const LOCAL: [Model; 2] = [Model::Gemma, Model::Qwen];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Model::Translation => "translation",
+            Model::Gemma => "gemma",
+            Model::Qwen => "qwen",
+        }
+    }
+
     fn index(self) -> usize {
         self as usize
     }
@@ -49,7 +63,15 @@ impl Model {
                     sha256: "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942",
                 },
             ),
-            Model::Summary => (
+            Model::Gemma => (
+                "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf",
+                download::File {
+                    url: "https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF/resolve/66a399f68ddd113b06dff02fca9523e55465d11d/gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf",
+                    size: 2_620_370_976,
+                    sha256: "e531007218dfab990486a5de7676a6932d6ea8dea233d1f698d7c21cf8a16889",
+                },
+            ),
+            Model::Qwen => (
                 "Qwen3.5-4B-Q4_K_M.gguf",
                 download::File {
                     url: "https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf",
@@ -72,7 +94,7 @@ pub struct State {
     settings: Mutex<Settings>,
     settings_path: PathBuf,
     models: PathBuf,
-    downloads: [Download; 2],
+    downloads: [Download; 3],
     /// The user confirmed closing while recording.
     quitting: AtomicBool,
 }
@@ -87,16 +109,24 @@ impl State {
     fn llm(&self) -> Option<Llm> {
         let s = self.settings.lock();
         let provider = s.provider?;
-        if provider == Provider::Local && !self.has(Model::Summary) {
-            return None;
+        if provider == Provider::Local {
+            let m = self.local_model(&s);
+            return self.has(m).then(|| Llm { provider, model: m.name().into(), base_url: String::new(), key: String::new() });
         }
         let key = settings::key(provider);
         let needs_key = matches!(provider, Provider::Anthropic | Provider::OpenAi | Provider::Gemini);
         let model = s.models.get(&provider).cloned().unwrap_or_default();
-        if needs_key && key.is_empty() || provider != Provider::Local && model.is_empty() {
+        if needs_key && key.is_empty() || model.is_empty() {
             return None;
         }
         Some(Llm { provider, model, base_url: s.base_url.clone(), key })
+    }
+
+    /// The model for summaries on this device: the chosen one if it is there, else one that is.
+    fn local_model(&self, s: &Settings) -> Model {
+        let chosen = s.models.get(&Provider::Local).and_then(|n| Model::LOCAL.into_iter().find(|m| m.name() == n));
+        let there = chosen.into_iter().chain(Model::LOCAL).find(|m| self.has(*m));
+        there.or(chosen).unwrap_or(Model::Gemma)
     }
 
     fn has(&self, m: Model) -> bool {
@@ -147,7 +177,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         models: speech,
         llama,
         translation_model: Model::Translation.at(&models),
-        summary_model: Model::Summary.at(&models),
+        summary_models: Model::LOCAL.map(|m| (m.name(), m.at(&models))).to_vec(),
     };
 
     // the engine calls this before the state below exists

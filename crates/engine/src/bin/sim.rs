@@ -23,7 +23,7 @@ fn main() {
     });
     let sha = std::env::var("SHA").unwrap_or_default();
     let file = |p: &str| ModelFile { path: p.into(), sha256: String::new() };
-    let paths = Paths { models: a[1].clone().into(), llama: a[2].clone().into(), translation_model: ModelFile { sha256: sha, ..file(&a[3]) }, summary_model: file(&std::env::var("SUMMARY").unwrap_or_default()) };
+    let paths = Paths { models: a[1].clone().into(), llama: a[2].clone().into(), translation_model: ModelFile { sha256: sha, ..file(&a[3]) }, summary_models: vec![("local", file(&std::env::var("SUMMARY").unwrap_or_default()))] };
     let e = Engine::new(a[4].as_ref(), paths, Lang::Vi, emit).unwrap();
     if std::env::var("RESUME").is_ok() {
         let left = e.store.unfinished();
@@ -69,7 +69,7 @@ fn main() {
     let llm = |provider, model: String| Llm { provider, model, base_url: String::new(), key: String::new() };
     let llm = match std::env::var("CLAUDE") {
         Ok(m) => Some(llm(Provider::ClaudeCode, m)),
-        _ => std::env::var("SUMMARY").ok().map(|_| llm(Provider::Local, String::new())),
+        _ => std::env::var("SUMMARY").ok().map(|_| llm(Provider::Local, "local".into())),
     };
     if let Some(llm) = llm {
         let t = std::time::Instant::now();

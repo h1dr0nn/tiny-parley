@@ -125,7 +125,7 @@ export function New() {
 
           {missing && (
             <Group>
-              <Download which="translation" name={t.translationModel} hint={t.translationModelNeed} />
+              <Download which="translation" hint={t.translationModelNeed} />
             </Group>
           )}
 

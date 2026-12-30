@@ -37,8 +37,10 @@ pub struct Llm {
 
 const MAX_TOKENS: u32 = 16_000;
 /// Context of the local model and the part of it kept for the answer, in tokens.
-pub const LOCAL_CONTEXT: u32 = 32_768;
-const LOCAL_ANSWER: u32 = 5_000;
+/// A phone reads slowly and has little memory, so a long transcript goes through in smaller parts there.
+const PHONE: bool = cfg!(target_os = "android");
+pub const LOCAL_CONTEXT: u32 = if PHONE { 8_192 } else { 32_768 };
+const LOCAL_ANSWER: u32 = if PHONE { 2_000 } else { 5_000 };
 
 impl Llm {
     fn base(&self) -> String {
@@ -58,6 +60,7 @@ impl Llm {
             Provider::OpenAi => 250_000,
             // local servers often run with small contexts
             Provider::Custom => 24_000,
+            Provider::Local if PHONE => 9_000,
             // 27,000 tokens, with a margin for text that takes many of them
             Provider::Local => 45_000,
         }

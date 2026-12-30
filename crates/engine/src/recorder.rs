@@ -87,8 +87,8 @@ pub struct Paths {
     pub llama: PathBuf,
     /// The downloaded translation model.
     pub translation_model: ModelFile,
-    /// The downloaded model for summaries.
-    pub summary_model: ModelFile,
+    /// The downloaded models for summaries, by the name in `Llm::model`.
+    pub summary_models: Vec<(&'static str, ModelFile)>,
 }
 
 #[derive(Clone)]
@@ -1018,8 +1018,9 @@ impl Engine {
         }
         // kept until the summary is done
         let _server = if llm.provider == Provider::Local {
-            self.intact(&self.paths.summary_model, cancel)?;
-            let s = llama::Server::start(&self.paths.llama, &self.paths.summary_model.path, LOCAL_CONTEXT, cancel)?;
+            let (_, file) = self.paths.summary_models.iter().find(|m| m.0 == llm.model).context("no model selected")?;
+            self.intact(file, cancel)?;
+            let s = llama::Server::start(&self.paths.llama, &file.path, LOCAL_CONTEXT, cancel)?;
             llm.base_url = format!("{}/v1", s.url);
             llm.key = s.key.clone();
             llm.model = "local".into();

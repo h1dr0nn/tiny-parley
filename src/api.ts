@@ -8,7 +8,8 @@ export type Kind = "meeting" | "translate";
 export type Status = "recording" | "processing" | "ready";
 export type Provider = "anthropic" | "openai" | "gemini" | "custom" | "claudecode" | "local";
 export type Theme = "auto" | "light" | "dark";
-export type ModelName = "translation" | "summary";
+export type LocalModel = "gemma" | "qwen";
+export type ModelName = "translation" | LocalModel;
 
 export type Source =
   | { type: "mic"; device: string | null }
@@ -99,7 +100,10 @@ export interface AppState {
   perApp: boolean;
   version: string;
   translation: ModelState;
-  summary: ModelState;
+  gemma: ModelState;
+  qwen: ModelState;
+  /** Which of these two writes summaries. */
+  localModel: LocalModel;
   claudeCode: boolean;
   keys: Provider[];
   canSummarize: boolean;

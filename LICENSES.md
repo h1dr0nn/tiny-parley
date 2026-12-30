@@ -32,6 +32,7 @@ The full licence texts of the Rust and JavaScript libraries are in `third-party.
 | Part | Author | Licence | Source |
 | --- | --- | --- | --- |
 | Hy-MT3 1.8B (translation) | Tencent | Apache-2.0 | https://huggingface.co/tencent |
+| Gemma 4 E2B (summaries) | Google DeepMind; GGUF by Unsloth | Apache-2.0 | https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF |
 | Qwen3.5 4B (summaries) | Alibaba Cloud | Apache-2.0 | https://huggingface.co/Qwen |
 
 The text of the Apache License 2.0 is at https://www.apache.org/licenses/LICENSE-2.0.

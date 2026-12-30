@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type ModelName, isPhone } from "./api";
+import type { ModelName } from "./api";
 import { Download } from "./Download";
 import { Icon, type IconName } from "./icons";
 import { useStore } from "./store";
@@ -11,13 +11,12 @@ export function Welcome() {
   const [page, setPage] = useState<1 | 2>(1);
   if (!app || app.settings.welcomed) return null;
 
-  // a phone has too little memory for the model that writes summaries
-  const wanted: ModelName[] = isPhone ? ["translation"] : ["translation", "summary"];
+  const wanted: ModelName[] = ["translation", "gemma"];
   const coming = (m: ModelName) => downloads[m] != null || app[m].downloading;
   const missing = wanted.filter((m) => !app[m].ready && !coming(m));
   const begin = () => {
     // the model is of no use until it is chosen
-    const local = !app.settings.provider && !isPhone && (app.summary.ready || coming("summary"));
+    const local = !app.settings.provider && (app.gemma.ready || coming("gemma"));
     void save({ welcomed: true, ...(local && { provider: "local" }) });
   };
   const points: [IconName, string, string, string][] = [
@@ -47,8 +46,8 @@ export function Welcome() {
             <h2>{t.getModels}</h2>
             <p>{t.getModelsText}</p>
             <Group>
-              <Download keep which="translation" name="Hy-MT3 1.8B" hint={t.forTranslating} />
-              {!isPhone && <Download keep which="summary" name="Qwen3.5 4B" hint={t.summaryModelNeed} />}
+              <Download keep which="translation" hint={t.forTranslating} />
+              <Download keep which="gemma" hint={t.summaryModelNeed} />
             </Group>
             <p className="welcome-note">{wanted.some(coming) && t.getModelsRunning}</p>
           </>
@@ -60,7 +59,7 @@ export function Welcome() {
         ) : missing.length ? (
           <>
             <Button big onClick={begin}>{missing.length === wanted.length ? t.later : t.begin}</Button>
-            <Button big kind="primary" onClick={() => missing.forEach((m) => void download(m))}>{wanted.length > 1 ? t.downloadAll : t.download}</Button>
+            <Button big kind="primary" onClick={() => missing.forEach((m) => void download(m))}>{missing.length > 1 ? t.downloadAll : t.download}</Button>
           </>
         ) : (
           <Button big kind="primary" onClick={begin}>{t.begin}</Button>

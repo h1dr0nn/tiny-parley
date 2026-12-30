@@ -32,7 +32,7 @@ File names follow the interface language. The app also exports Markdown, plain t
 
 ## Requirements
 
-- For local summaries: 3 GB of disk space, and preferably a graphics card with 6 GB of memory
+- For local summaries: 2.6 GB of disk space for Gemma 4 E2B, or 3 GB for Qwen3.5 4B and preferably a graphics card with 6 GB of memory
 - For translation: 1.4 GB of disk space
 
 ## Building

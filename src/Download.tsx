@@ -1,12 +1,17 @@
-import { type ModelName, api } from "./api";
+import { type LocalModel, type ModelName, api, isPhone } from "./api";
 import { bytes } from "./i18n";
 import { Icon } from "./icons";
 import { useStore } from "./store";
 import { Button, Progress, Row } from "./ui";
 
+export const modelNames: Record<ModelName, string> = { translation: "Hy-MT3 1.8B", gemma: "Gemma 4 E2B", qwen: "Qwen3.5 4B" };
+/** What can write summaries on this device. A phone has too little memory for the larger one. */
+export const summaryModels: LocalModel[] = isPhone ? ["gemma"] : ["gemma", "qwen"];
+
 /** One downloadable model: fetch it, watch it arrive, or see that it is there. */
-export function Download({ which, name, hint, keep }: { which: ModelName; name: string; hint?: string; /** Without a way to remove it. */ keep?: boolean }) {
+export function Download({ which, hint, keep }: { which: ModelName; hint?: string; /** Without a way to remove it. */ keep?: boolean }) {
   const { t, app, download, run, refresh } = useStore();
+  const name = modelNames[which];
   const have = useStore((s) => s.downloads[which]);
   if (!app) return null;
   const m = app[which];
