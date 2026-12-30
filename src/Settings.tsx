@@ -1,6 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { type ReactNode, useEffect, useState } from "react";
-import { type Lang, type Provider, type Settings as Saved, type Theme, type TranslationView, api, isPhone } from "./api";
+import { type Lang, type Provider, type Settings as Saved, type Theme, api, isPhone } from "./api";
 import { Download } from "./Download";
 import { explain } from "./i18n";
 import { Icon, type IconName } from "./icons";
@@ -15,9 +15,14 @@ function useDraft(value: string, save: (v: string) => void): [string, (v: string
   return [text, setText, () => text !== value && save(text)];
 }
 
+/** The transcript's text, in pixels: usual size and range. */
+export const TEXT_SIZE = 16;
+const [SMALLEST, LARGEST] = [12, 32];
+
 function General({ s }: { s: Saved }) {
   const { t, app, save, run } = useStore();
   const [terms, setTerms, doneTerms] = useDraft(s.terms.join(", "), (v) => void save({ terms: v.split(",").map((x) => x.trim()).filter(Boolean) }));
+  const size = s.textSize || TEXT_SIZE;
   const pick = async () => {
     const folder = await open({ directory: true, defaultPath: app?.folder });
     if (folder) await save({ folder });
@@ -33,11 +38,12 @@ function General({ s }: { s: Saved }) {
           <Segmented<Theme> label={t.appearance} value={s.theme} onChange={(theme) => void save({ theme })}
             options={[{ value: "auto", label: t.systemLang }, { value: "light", label: t.light }, { value: "dark", label: t.dark }]} />
         </Row>
-      </Group>
-      <Group hint={t.translationViewHints[s.translationView]}>
-        <Row label={t.translationView}>
-          <Select<TranslationView> label={t.translationView} value={s.translationView} onChange={(translationView) => void save({ translationView })}
-            options={(["two", "one"] as const).map((value) => ({ value, label: t.translationViews[value] }))} />
+        <Row label={t.textSize} hint={t.textSizeHint}>
+          <span className="stepper">
+            <IconButton icon="minus" label={t.smaller} disabled={size <= SMALLEST} onClick={() => void save({ textSize: size - 1 })} />
+            <span className="num">{size}</span>
+            <IconButton icon="plus" label={t.larger} disabled={size >= LARGEST} onClick={() => void save({ textSize: size + 1 })} />
+          </span>
         </Row>
       </Group>
       {!isPhone && (

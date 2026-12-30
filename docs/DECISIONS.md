@@ -32,6 +32,8 @@
 
 **The app icon is one Icon Composer document**, `design/AppIcon.icon`, with a light and a dark version. `scripts/icons.py` draws the other sizes from the same shapes.
 
-**A translated conversation has three panes.** On the left what was said, by whom, each sentence in its own language. On the right all of it in English above all of it in Vietnamese, as plain text without names. Settings can reduce the right side to one language. A pane never mixes languages except the one on the left. Phones show the two languages while recording and the conversation afterwards.
+**A translated conversation has three panes** on one surface, parted by thin lines. On the left what was said, by whom, each sentence in its own language. On the right all of it in English above all of it in Vietnamese, as plain text without names. The language button decides both what is translated and what is shown: Both, or one language in one pane. There is no second setting for it. Changing it also translates what was said before. Phones show the languages while recording and the conversation afterwards.
+
+**Only scrolling up stops a recording from following the newest line.** Distance from the end does not: a long sentence arrives at once and is taller than any limit.
 
 **Nobody is taken to be the user.** The loudest voice in the microphone used to be called "Me", which was a guess and often wrong with several people in a room. Everyone is a numbered speaker until named.

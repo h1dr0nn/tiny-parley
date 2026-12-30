@@ -8,8 +8,6 @@ export type Kind = "meeting" | "translate";
 export type Status = "recording" | "processing" | "ready";
 export type Provider = "anthropic" | "openai" | "gemini" | "custom" | "claudecode" | "local";
 export type Theme = "auto" | "light" | "dark";
-/** A running translation: a pane for each language, or one pane in one language. */
-export type TranslationView = "two" | "one";
 export type ModelName = "translation" | "summary";
 
 export type Source =
@@ -73,7 +71,8 @@ export interface Entry {
 export interface Settings {
   ui: Lang | null;
   theme: Theme;
-  translationView: TranslationView;
+  /** Size of the transcript's text in pixels. 0: the usual one. */
+  textSize: number;
   folder: string | null;
   provider: Provider | null;
   models: Partial<Record<Provider, string>>;

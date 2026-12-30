@@ -457,7 +457,6 @@
 }
 
 [data-os="android"] .line {
-  font-size: 16px;
   padding: 5px 46px 5px 10px;
 }
 
@@ -467,7 +466,7 @@
 
 [data-os="android"] .line .tr {
   margin-top: 2px;
-  font-size: 14.5px;
+  font-size: 0.9em;
   color: var(--text-2);
 }
 

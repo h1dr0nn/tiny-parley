@@ -687,6 +687,7 @@ impl Engine {
         let mut queue: std::collections::VecDeque<(usize, u32, Lang, String)> = Default::default();
         let mut partial: Option<(usize, Lang, String)> = None;
         let mut recent: Vec<String> = vec![];
+        let mut tried = std::collections::HashSet::new();
         let mut open = true;
         while open || !queue.is_empty() {
             let mut take = |j: Job, partial: &mut Option<(usize, Lang, String)>| match j {
@@ -715,7 +716,23 @@ impl Engine {
             }
             // finished sentences first; the live line only when there is time
             let to = |lang| self.store.read(id, |m| m.translate_to(lang)).flatten();
-            if let Some((_, seg, lang, text)) = queue.pop_front() {
+            let next = queue.pop_front().or_else(|| {
+                // said before the target changed; the newest first, which is what is being read
+                let missing = |s: &&Segment| s.translation.is_none() && !tried.contains(&s.id);
+                let find = |m: &Meeting| {
+                    let s = m.segments.iter().rev().filter(missing).find(|s| m.translate_to(s.lang).is_some())?;
+                    Some((s.track, s.id, s.lang, s.text.clone()))
+                };
+                self.store.read(id, find).flatten().filter(|_| open && partial.is_none())
+            });
+            if let Some((_, seg, lang, text)) = next {
+                let done = self.store.read(id, |m| m.segments.iter().any(|s| s.id == seg && s.translation.is_some()));
+                if done == Some(true) {
+                    continue;
+                }
+                if to(lang).is_some() {
+                    tried.insert(seg);
+                }
                 match to(lang).map(|to| tr.translate(&text, to, &recent)).transpose() {
                     Ok(None) => {}
                     Ok(Some(t)) => {

@@ -136,12 +136,12 @@ function InLang({ m, live, lang, current, onSeek }: { m: Opened; live?: Live; la
   );
 }
 
-/** A translated conversation: as it was said on the left, all of it in each language on the right. */
-export function Split({ m, live, one, time, onSeek, head, empty }: {
-  m: Opened; live?: Live; one: boolean; time?: number; onSeek?: (t: number) => void; head?: ReactNode; empty?: ReactNode;
+/** A translated conversation: as it was said on the left, the chosen language, or both, in full on the right. */
+export function Split({ m, live, time, onSeek, head, empty }: {
+  m: Opened; live?: Live; time?: number; onSeek?: (t: number) => void; head?: ReactNode; empty?: ReactNode;
 }) {
-  const { t, app } = useStore();
-  const shown: Lang[] = one ? [m.target ?? app?.lang ?? "en"] : ["en", "vi"];
+  const { t } = useStore();
+  const shown: Lang[] = m.target ? [m.target] : ["en", "vi"];
   const current = spoken(m, time);
   const on = m.status === "recording";
   return (
@@ -215,6 +215,12 @@ export function Follow({ children, on }: { children: ReactNode; on: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(true);
   const stuckRef = useRef(true);
+  const top = useRef(0);
+  /** Until when a movement is the reader's own, and whether they hold the scroll bar. */
+  const hand = useRef({ until: 0, held: false });
+  const moved = () => {
+    hand.current.until = performance.now() + 400;
+  };
   useEffect(() => {
     const b = box.current;
     if (!b || !on) return;
@@ -224,24 +230,35 @@ export function Follow({ children, on }: { children: ReactNode; on: boolean }) {
     down();
     const o = new ResizeObserver(down);
     if (b.firstElementChild) o.observe(b.firstElementChild);
+    o.observe(b);
     return () => o.disconnect();
   }, [on]);
   const { t } = useStore();
   return (
     <>
-      <div className="scroll" ref={box}
+      <div className="scroll" ref={box} onWheel={moved} onTouchMove={moved} onKeyDown={moved}
+        onPointerDown={() => { hand.current.held = true; }}
+        onPointerUp={() => { hand.current.held = false; }}
+        onPointerMove={(e) => { hand.current.held = e.buttons > 0; }}
         onScroll={(e) => {
           const b = e.currentTarget;
-          const now = b.scrollHeight - b.scrollTop - b.clientHeight < 60;
-          stuckRef.current = now;
-          setStuck(now);
+          // Only the reader moving up lets go. A long sentence arrives all at once, and live text can also shrink.
+          const up = b.scrollTop < top.current - 1 && (hand.current.held || performance.now() < hand.current.until);
+          top.current = b.scrollTop;
+          if (b.scrollHeight - b.scrollTop - b.clientHeight < 60) stuckRef.current = true;
+          else if (up) stuckRef.current = false;
+          setStuck(stuckRef.current);
         }}
       >
         {children}
       </div>
       {on && !stuck && (
         <button type="button" className="glass to-end" aria-label={t.listening}
-          onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: "smooth" })}>
+          onClick={() => {
+            stuckRef.current = true;
+            setStuck(true);
+            box.current?.scrollTo({ top: box.current.scrollHeight, behavior: "smooth" });
+          }}>
           <Icon name="chevron" />
         </button>
       )}

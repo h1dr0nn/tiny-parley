@@ -17,24 +17,14 @@ pub enum Theme {
     Dark,
 }
 
-/// How a running translation is shown.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum TranslationView {
-    /// One pane for each language.
-    #[default]
-    Two,
-    /// One pane, all of it in the language translated to.
-    One,
-}
-
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     /// Language of the interface. English until the user picks another.
     pub ui: Option<Lang>,
     pub theme: Theme,
-    pub translation_view: TranslationView,
+    /// Size of the transcript's text in pixels. 0: the usual one.
+    pub text_size: u8,
     /// None: "Tiny Parley" in the Documents folder.
     pub folder: Option<PathBuf>,
     pub provider: Option<Provider>,

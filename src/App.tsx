@@ -6,7 +6,7 @@ import { isPhone } from "./api";
 import { New } from "./New";
 import { List, usePhone } from "./phone";
 import { Recording } from "./Recording";
-import { Settings } from "./Settings";
+import { Settings, TEXT_SIZE } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { useStore } from "./store";
 import { Alert, Notice } from "./ui";
@@ -61,6 +61,8 @@ export function App() {
     q.addEventListener("change", set);
     return () => q.removeEventListener("change", set);
   }, [theme]);
+  const size = app?.settings.textSize || TEXT_SIZE;
+  useEffect(() => document.documentElement.style.setProperty("--text-size", `${size}px`), [size]);
   useEffect(() => {
     if (app) {
       document.documentElement.lang = app.lang;

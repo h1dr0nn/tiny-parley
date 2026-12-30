@@ -120,7 +120,6 @@ function Running({ m }: { m: Opened }) {
   const live = useStore((s) => s.live[m.id]);
   const recording = m.status === "recording";
   const empty = !m.segments.length && !Object.keys(live?.partial ?? {}).length;
-  const view = useStore((s) => s.app?.settings.translationView);
   const panes = recording && m.kind === "translate";
   return (
     <>
@@ -132,7 +131,7 @@ function Running({ m }: { m: Opened }) {
       {panes ? (
         <div className="split-view">
           <div className="page"><Quick m={m} /></div>
-          <Split m={m} live={live} one={view === "one"} empty={empty ? <Empty icon="waves" title={live?.paused ? t.paused : t.listening} text={t.listeningHint} /> : undefined} />
+          <Split m={m} live={live} empty={empty ? <Empty icon="waves" title={live?.paused ? t.paused : t.listening} text={t.listeningHint} /> : undefined} />
         </div>
       ) : <Follow on={recording}>
         <div className="page">
@@ -243,7 +242,7 @@ function Finished({ m }: { m: Opened }) {
       </Toolbar>
       {tab === "transcript" && m.kind === "translate" && m.segments.length ? (
         <div className="split-view" key={tab}>
-          <Split m={m} one={app?.settings.translationView === "one"} time={player.time} onSeek={seek} head={head} />
+          <Split m={m} time={player.time} onSeek={seek} head={head} />
         </div>
       ) : <div className="scroll" key={tab}>
         <div className="page">
