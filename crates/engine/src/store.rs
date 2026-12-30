@@ -415,7 +415,7 @@ pub(crate) mod tests {
     }
 
     pub fn temp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("hoithoai-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("tiny-parley-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         d
     }

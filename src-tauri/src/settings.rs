@@ -23,7 +23,7 @@ pub struct Settings {
     /// Language of the interface. English until the user picks another.
     pub ui: Option<Lang>,
     pub theme: Theme,
-    /// None: "Hội Thoại" in the Documents folder.
+    /// None: "Tiny Parley" in the Documents folder.
     pub folder: Option<PathBuf>,
     pub provider: Option<Provider>,
     /// Last model used with each provider.
@@ -62,7 +62,7 @@ impl Settings {
 
 fn entry(p: Provider) -> anyhow::Result<keyring::Entry> {
     let name = serde_json::to_value(p)?;
-    Ok(keyring::Entry::new("Hoi Thoai", name.as_str().unwrap())?)
+    Ok(keyring::Entry::new("Tiny Parley", name.as_str().unwrap())?)
 }
 
 pub fn key(p: Provider) -> String {
@@ -87,7 +87,7 @@ mod tests {
 
     #[test]
     fn a_damaged_or_older_file_does_not_stop_the_app() {
-        let d = std::env::temp_dir().join(format!("hoithoai-settings-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("tiny-parley-settings-{}", std::process::id()));
         let p = d.join("settings.json");
         assert_eq!(Settings::load(&p).theme, Theme::Auto);
         assert_eq!(Settings::load(&p).lang(), Lang::En);

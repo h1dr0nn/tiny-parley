@@ -1,4 +1,4 @@
-# Hội Thoại
+# Tiny Parley
 
 A Windows and macOS app that records meetings and bilingual conversations in Vietnamese and English.
 
@@ -11,7 +11,7 @@ Speech recognition, speaker separation and translation run on the computer. Summ
 
 ## What a recording leaves behind
 
-One folder per recording, in `Documents/Hội Thoại` unless changed in Settings:
+One folder per recording, in `Documents/Tiny Parley` unless changed in Settings:
 
 ```
 2026-12-30 20.46 Kế hoạch ra mắt/
@@ -40,7 +40,7 @@ pnpm tauri dev
 pnpm tauri build
 ```
 
-Tests: `cargo test -p engine --lib`, `cargo test -p hoithoai`, `pnpm test`.
+Tests: `cargo test -p engine --lib`, `cargo test -p tiny-parley`, `pnpm test`.
 
 The `sim` feature lets WAV files stand in for microphones. It is for testing and must not be in a release build.
 

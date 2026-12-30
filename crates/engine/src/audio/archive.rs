@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn m4a_is_written_and_small() {
-        let dir = std::env::temp_dir().join("hoithoai-archive-test");
+        let dir = std::env::temp_dir().join("tiny-parley-archive-test");
         std::fs::create_dir_all(&dir).unwrap();
         let (wav, m4a) = (dir.join("a.wav"), dir.join("Âm thanh.m4a"));
         let mut w = Wav::create(&wav, HI).unwrap();

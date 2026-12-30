@@ -1,6 +1,6 @@
 # Third-party notices
 
-Hội Thoại is released under the MIT License, © 2026 h1dr0n. It contains or downloads the work of others, listed here with their licences.
+Tiny Parley is released under the MIT License, © 2026 h1dr0n. It contains or downloads the work of others, listed here with their licences.
 
 ## Shipped with the app
 

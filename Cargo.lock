@@ -1838,26 +1838,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bba9248a593ffd8a4c126cd0d7d10d21fd1d9c1a0e8f94ac2ddaac4d41c1240b"
 
 [[package]]
-name = "hoithoai"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "arboard",
- "engine",
- "keyring",
- "log",
- "parking_lot",
- "serde",
- "serde_json",
- "simplelog",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
-]
-
-[[package]]
 name = "hound"
 version = "3.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4918,6 +4898,26 @@ checksum = "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
 dependencies = [
  "num-conv",
  "time-core",
+]
+
+[[package]]
+name = "tiny-parley"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "engine",
+ "keyring",
+ "log",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "simplelog",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
 ]
 
 [[package]]

@@ -169,7 +169,7 @@ export function useMenuBar() {
           ),
         });
       const first = await Submenu.new({
-        text: "Hội Thoại",
+        text: "Tiny Parley",
         items: await Promise.all([
           MenuItem.new({ text: t.about, action: () => useStore.setState({ settings: "about" }) }),
           PredefinedMenuItem.new({ item: "Separator" }),

@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Hội Thoại ghi âm giọng nói của bạn trong các cuộc họp và hội thoại.</string>
+  <string>Tiny Parley ghi âm giọng nói của bạn trong các cuộc họp và hội thoại.</string>
   <key>NSAudioCaptureUsageDescription</key>
-  <string>Hội Thoại ghi âm người khác trong cuộc gọi qua âm thanh của máy.</string>
+  <string>Tiny Parley ghi âm người khác trong cuộc gọi qua âm thanh của máy.</string>
 </dict>
 </plist>

@@ -158,7 +158,7 @@ export function Settings() {
     about: (
       <div className="about">
         <img src="/icon.png" width={96} height={96} alt="" />
-        <h2>Hội Thoại</h2>
+        <h2>Tiny Parley</h2>
         <p>{t.version} {app.version}</p>
         <p>{t.aboutText}</p>
         <p className="credit">© 2026 h1dr0n · MIT</p>

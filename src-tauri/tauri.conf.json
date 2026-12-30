@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Hội Thoại",
-  "mainBinaryName": "hoithoai",
+  "productName": "Tiny Parley",
+  "mainBinaryName": "tiny-parley",
   "version": "0.1.0",
-  "identifier": "com.h1dr0n.hoithoai",
+  "identifier": "com.h1dr0n.tinyparley",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1440",

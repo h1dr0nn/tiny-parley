@@ -104,13 +104,13 @@ impl State {
 
 fn default_folder(app: &AppHandle) -> PathBuf {
     let p = app.path();
-    p.document_dir().or_else(|_| p.home_dir()).unwrap_or_default().join("Hội Thoại")
+    p.document_dir().or_else(|_| p.home_dir()).unwrap_or_default().join("Tiny Parley")
 }
 
 /// Where settings, models and the log live.
 fn data_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
     #[cfg(feature = "sim")]
-    if let Some(d) = std::env::var_os("HOITHOAI_DATA") {
+    if let Some(d) = std::env::var_os("TINY_PARLEY_DATA") {
         return Ok(d.into());
     }
     app.path().app_local_data_dir()
@@ -174,7 +174,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
 fn open_window(app: &AppHandle, s: &Settings) -> tauri::Result<()> {
     let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-        .title("Hội Thoại")
+        .title("Tiny Parley")
         .inner_size(1180.0, 760.0)
         .min_inner_size(860.0, 560.0)
         .center()
@@ -207,14 +207,14 @@ fn after_recording(app: &AppHandle, id: &str) {
 
 fn start_log(dir: &std::path::Path) {
     use simplelog::*;
-    let path = dir.join("hoithoai.log");
+    let path = dir.join("tiny-parley.log");
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > 2_000_000) {
-        let _ = std::fs::rename(&path, dir.join("hoithoai.old.log"));
+        let _ = std::fs::rename(&path, dir.join("tiny-parley.old.log"));
     }
     let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(path) else { return };
     let mut c = ConfigBuilder::new();
     c.set_time_format_rfc3339();
-    c.add_filter_allow_str("hoithoai").add_filter_allow_str("engine");
+    c.add_filter_allow_str("tiny_parley").add_filter_allow_str("engine");
     let _ = WriteLogger::init(LevelFilter::Info, c.build(), f);
 }
 

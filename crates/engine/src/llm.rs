@@ -183,7 +183,7 @@ impl Llm {
         let exe = claude_path().context("Claude Code is not installed")?;
         let mut cmd = Command::new(exe);
         // an empty folder and no tools: the transcript is data, nothing in it may act on this computer
-        let cwd = std::env::temp_dir().join("hoithoai-claude");
+        let cwd = std::env::temp_dir().join("tiny-parley-claude");
         std::fs::create_dir_all(&cwd)?;
         cmd.args(["-p", "--output-format", "text", "--tools", "", "--strict-mcp-config"])
             .args(["--model", &self.model, "--system-prompt", system])
