@@ -2,6 +2,10 @@
 resolver = "3"
 members = ["crates/tinyasr", "crates/engine", "src-tauri"]
 
+# the version of the app; tauri.conf.json has the same, for Android
+[workspace.package]
+version = "0.2.0"
+
 [profile.dev]
 debug = 0
 opt-level = 1

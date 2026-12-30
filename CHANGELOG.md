@@ -1,16 +1,36 @@
 # Changelog
 
-## 0.1.0
+Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a new minor version can change how things work.
 
-First version for testing.
+## 0.2.0 - 2026-12-31
 
-- Meeting recording with live transcript, speaker labels and written minutes
-- Bilingual recording with live translation into English, Vietnamese or both; the language can change on the way
-- Microphones, computer audio and single apps as sources, several at once; they can change during a recording
-- Finished recordings are read a second time for a more accurate transcript
-- Player with a waveform coloured by speaker; editing, renaming and merging speakers
+The first public version. Tiny Parley records conversations, marks who said what, translates them live and writes the summary, on your own device.
+
+### Recording
+
+- Meetings with a live transcript and a label for each speaker
+- Bilingual conversations with live translation into English, Vietnamese or both
+- Several sources at once: microphones, computer audio and, on Windows, single apps
+- Sources and the translation language can change during a recording
+- Several recordings at the same time
+- A recording cut short by a crash is finished at the next start
+
+### Afterwards
+
+- A second pass over the recording for a more accurate transcript
+- Written summaries, on the device with Gemma 4 or Qwen3.5, or with Claude, OpenAI, Gemini or a compatible server
+- Editing, renaming and merging speakers, and a player with a waveform coloured by speaker
 - Export to Word, Markdown, text, SRT and M4A
-- Local or cloud AI for summaries
+
+### App
+
+- Windows, macOS and Android
 - Models are downloaded on the first start, with resume and checksums
-- Adjustable text size, light and dark, English and Vietnamese interface
-- Recordings cut short by a crash are finished at the next start
+- Light and dark, English and Vietnamese, adjustable text size
+
+### Known limits
+
+- Vietnamese and English are the only spoken languages
+- One voice is sometimes split into two speakers; they can be merged by hand
+- Names and slang can be misheard; adding them to Shared Vocabulary in Settings helps
+- Android cannot record phone calls

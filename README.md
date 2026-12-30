@@ -4,7 +4,7 @@ Records conversations, marks who said what, translates them live and writes the 
 
 - **Meeting**: a live transcript with each speaker marked. Afterwards an AI writes the minutes.
 - **Translation**: the conversation as it is spoken, next to all of it in English, in Vietnamese or in both.
-- Records several sources at once: microphones, everything the computer plays, or single apps such as Zoom or a browser.
+- Records several sources at once: microphones, everything the computer plays or, on Windows, single apps such as Zoom or a browser.
 - Several recordings can run at the same time.
 
 Speech recognition, speaker separation and translation run on the device. Summaries can too, or they can use Claude, OpenAI, Gemini, Claude Code or any OpenAI-compatible server. With a cloud provider, the text of the transcript is sent to it; audio never is.

@@ -36,6 +36,15 @@ The `sim` feature lets WAV files stand in for microphones. It must not be in a r
 - **Accuracy**: `cargo run --release -p engine --features sim --bin eval -- <mode> <models> ...`. Modes: `asr` for a list of labelled clips, `long` for whole recordings live and read again, `diar` for speakers, `summary` for a language model. The head of `crates/engine/src/bin/eval.rs` has the details.
 - **The app on Windows**: build with `--features engine/sim,tiny-parley/sim`, start it with `TINY_PARLEY_DATA=<empty folder>` and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9334`, then run `PORT=9334 node scripts/e2e/<name>.mjs`. This needs `playwright-core`. `flow.mjs` also needs `CLIPS`, a folder with `conv_mic.wav` and `conv_rem.wav` (16 kHz mono, two sides of a conversation), and `REC`, the recordings folder.
 
+## Releases
+
+1. Set the version in `Cargo.toml` and `src-tauri/tauri.conf.json`, and describe it in `CHANGELOG.md` under `## <version> - <date>`.
+2. Merge into `main`, then `git tag v<version> && git push origin v<version>`.
+
+The tag starts `.github/workflows/release.yml`. It tests, builds Windows, macOS and Android, and puts the files into a draft release with notes from the changelog. Nothing is built without a tag. The draft is published by hand after the files were tried.
+
+The Android app is signed with a key kept outside the repository, in the secrets `ANDROID_KEYSTORE` (base64) and `ANDROID_KEYSTORE_PASSWORD`. For a local build, `TINY_PARLEY_SIGNING` names a file with `storeFile`, `password` and `keyAlias`; without it the debug key signs.
+
 ## Conventions
 
 - [Conventional Commits](https://www.conventionalcommits.org). Every commit builds and passes the tests.

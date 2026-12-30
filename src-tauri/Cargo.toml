@@ -1,6 +1,6 @@
 [package]
 name = "tiny-parley"
-version = "0.1.0"
+version.workspace = true
 license = "MIT"
 authors = ["h1dr0n"]
 description = "Records, transcribes, translates and summarises conversations"

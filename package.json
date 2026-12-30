@@ -1,7 +1,6 @@
 {
   "name": "tiny-parley",
   "private": true,
-  "version": "0.1.0",
   "author": "h1dr0n",
   "license": "MIT",
   "type": "module",
