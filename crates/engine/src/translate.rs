@@ -25,6 +25,14 @@ impl Translator {
 
     /// `context`: what was said just before, for pronouns and topic.
     pub fn translate(&self, text: &str, to: Lang, context: &[String]) -> Result<String> {
+        match self.ask(text, to, context) {
+            // once more, without what may have led it astray
+            Err(_) if !context.is_empty() => self.ask(text, to, &[]),
+            r => r,
+        }
+    }
+
+    fn ask(&self, text: &str, to: Lang, context: &[String]) -> Result<String> {
         let prompt = if context.is_empty() {
             format!(
                 "Translate the following text into {}. Note that you should only output the translated result without any additional explanation:\n\n{text}",
@@ -53,6 +61,29 @@ impl Translator {
         if s.is_empty() {
             bail!("empty translation");
         }
+        if v["choices"][0]["finish_reason"] == "length" || strays(text, &s) {
+            bail!("the translation makes no sense");
+        }
         Ok(s.replace('\n', " "))
+    }
+}
+
+/// Whether a translation to Vietnamese or English has letters of another script that were not in the original. Small
+/// models slip into Chinese when something goes wrong.
+fn strays(text: &str, translation: &str) -> bool {
+    let latin = |c: char| c < '\u{250}' || ('\u{300}'..'\u{370}').contains(&c) || ('\u{1e00}'..'\u{1f00}').contains(&c);
+    translation.chars().any(|c| c.is_alphabetic() && !latin(c) && !text.contains(c))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strays;
+
+    #[test]
+    fn notices_another_script() {
+        assert!(strays("Rõ ràng không thiếu đội muốn mua Bruno.", "忧愁忧愁忧愁"));
+        assert!(!strays("Rõ ràng.", "Clearly, there’s no shortage of teams… café 100%"));
+        assert!(!strays("Clearly", "Rõ ràng là không thiếu đội bóng ở châu Âu"));
+        assert!(!strays("Tên anh ấy là 王.", "His name is 王."));
     }
 }

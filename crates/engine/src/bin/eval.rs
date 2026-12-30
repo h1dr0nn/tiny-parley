@@ -159,6 +159,8 @@ fn summary(a: &[String]) {
         duration: 0.0,
         lang: None,
         sources: vec![],
+        off: vec![],
+        target: None,
         terms: vec![],
         speakers: vec![],
         segments: vec![],

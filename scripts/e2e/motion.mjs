@@ -1,0 +1,12 @@
+import { app } from "./lib.mjs";
+const { p, errors, shot } = await app();
+await p.reload(); await p.waitForSelector(".sidebar"); await p.waitForTimeout(500); await shot("a0");
+console.log("corner", await p.evaluate(() => { const r = document.querySelector(".corner").getBoundingClientRect(); return [r.left, r.right]; }));
+const x = () => p.evaluate(() => Math.round(document.querySelector("main").getBoundingClientRect().left));
+const run = async (f, n = 9) => { const v = []; await f(); for (let i = 0; i < n; i++) { v.push(await x()); await p.waitForTimeout(35); } return v.join(" "); };
+console.log("hide", await run(() => p.keyboard.press("Control+b"))); await shot("a1");
+console.log("show", await run(() => p.keyboard.press("Control+b")));
+const left = () => p.locator(".leaving").count();
+await p.click(".sidebar-bottom button"); await p.waitForTimeout(300); await p.keyboard.press("Escape"); const a = await left(); await p.waitForTimeout(300); console.log("modal leaving", a, "then", await left(), "modals", await p.locator(".modal").count());
+await p.click(".app-menu button"); await p.waitForTimeout(250); await p.keyboard.press("Escape"); const b = await left(); await p.waitForTimeout(300); console.log("menu leaving", b, "then", await left());
+console.log(errors); process.exit(0);

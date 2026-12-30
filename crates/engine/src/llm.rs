@@ -1,13 +1,14 @@
 //! Language models the user attaches: Anthropic, anything with an OpenAI-style API, or the Claude Code command.
 
 use anyhow::{Context, Result, anyhow, bail};
+use crossbeam_channel::RecvTimeoutError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     process::{Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -57,13 +58,18 @@ impl Llm {
             Provider::OpenAi => 250_000,
             // local servers often run with small contexts
             Provider::Custom => 24_000,
-            Provider::Local => 60_000,
+            // 27,000 tokens, with a margin for text that takes many of them
+            Provider::Local => 45_000,
         }
+    }
+
+    fn own(&self) -> bool {
+        matches!(self.provider, Provider::Custom | Provider::Local)
     }
 
     fn agent(&self) -> ureq::Agent {
         // a model on this computer may read a long transcript for many minutes before its first word
-        let own = matches!(self.provider, Provider::Custom | Provider::Local);
+        let own = self.own();
         let mut c = ureq::Agent::config_builder();
         if ["http://127.0.0.1", "http://localhost"].iter().any(|h| self.base_url.starts_with(h)) && own {
             c = c.proxy(None);
@@ -135,14 +141,14 @@ impl Llm {
             return self.run_cli(system, user, cancel, delta);
         }
         let anthropic = self.provider == Provider::Anthropic;
-        let r = if anthropic {
-            self.call(
+        let (path, body) = if anthropic {
+            (
                 "/messages",
-                Some(json!({
+                json!({
                     "model": self.model, "max_tokens": MAX_TOKENS, "stream": true,
                     "system": system, "messages": [{"role": "user", "content": user}],
-                })),
-            )?
+                }),
+            )
         } else {
             let mut body = json!({
                 "model": self.model, "stream": true,
@@ -153,27 +159,56 @@ impl Llm {
                 body["temperature"] = json!(0.2);
                 body["max_tokens"] = json!(LOCAL_ANSWER);
             }
-            self.call("/chat/completions", Some(body))?
+            ("/chat/completions", body)
         };
+        // asked elsewhere, so that Cancel works while the model is still reading or the connection hangs
+        let (tx, rx) = crossbeam_channel::bounded::<Result<String>>(64);
+        let me = self.clone();
+        std::thread::spawn(move || {
+            let r = match me.call(path, Some(body)) {
+                Ok(r) => r,
+                Err(e) => return drop(tx.send(Err(e))),
+            };
+            for line in BufReader::new(r.into_body().into_reader()).lines() {
+                if tx.send(line.map_err(Into::into)).is_err() {
+                    return;
+                }
+            }
+        });
+        let patience = Duration::from_secs(if self.own() { 3600 } else { 300 });
+        let mut heard = Instant::now();
         let mut out = String::new();
-        for line in BufReader::new(r.into_body().into_reader()).lines() {
+        let mut complete = false;
+        loop {
             if cancel.load(Ordering::Relaxed) {
                 bail!("cancelled");
             }
-            let line = line?;
+            let line = match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(l) => l?,
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(_) if heard.elapsed() < patience => continue,
+                Err(_) => bail!("the connection was interrupted"),
+            };
+            heard = Instant::now();
             let Some(data) = line.strip_prefix("data:").map(str::trim) else { continue };
             if data == "[DONE]" {
+                complete = true;
                 break;
             }
             let v: Value = serde_json::from_str(data).unwrap_or_default();
             if let Some(e) = v["error"]["message"].as_str() {
                 bail!("{e}");
             }
+            // some servers never send [DONE]
+            complete |= v["type"] == "message_stop" || v["choices"][0]["finish_reason"].is_string();
             let t = if anthropic { &v["delta"]["text"] } else { &v["choices"][0]["delta"]["content"] };
             if let Some(t) = t.as_str() {
                 out += t;
                 delta(t);
             }
+        }
+        if !complete {
+            bail!("the connection was interrupted");
         }
         let out = strip_thinking(&out);
         if out.is_empty() { Err(anyhow!("the model returned nothing")) } else { Ok(out) }

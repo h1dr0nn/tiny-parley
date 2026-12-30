@@ -1,0 +1,12 @@
+import { app } from "./lib.mjs";
+const { p, errors, shot } = await app(); const say = console.log;
+const inv = (c, a) => p.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a), [c, a]);
+await p.waitForSelector(".entry"); await p.waitForTimeout(400);
+const id = (await inv("list", { query: "" }))[0]; const was = id.title; say("have", (await inv("list", { query: "" })).length, was);
+await p.hover(".entry >> nth=0"); await p.waitForTimeout(250); await shot("r1");
+await p.click(".entry >> nth=0", { button: "right", position: { x: 60, y: 15 } }); await p.waitForTimeout(300); await shot("r2");
+await p.click(".popover >> text=Rename"); await p.waitForTimeout(150); await p.keyboard.type("Renamed here"); await shot("r3"); await p.keyboard.press("Enter"); await p.waitForTimeout(500);
+say("renamed", (await inv("get", { id: id.id })).title);
+await p.focus(".entry >> nth=0"); await p.keyboard.press("F2"); await p.waitForTimeout(100); await p.keyboard.type("x"); await p.keyboard.press("Escape"); await p.waitForTimeout(300); say("escape keeps", (await inv("get", { id: id.id })).title);
+await p.hover(".entry >> nth=0"); await p.click(".entry-more button >> nth=0"); await p.waitForTimeout(250); await p.click(".popover >> text=Move to Trash"); await p.waitForTimeout(250); await shot("r4"); await p.keyboard.press("Escape"); await p.waitForTimeout(250); say("alert closed", await p.locator(".alert").count());
+await inv("set_title", { id: id.id, title: was }); await p.reload(); say(errors); process.exit(0);

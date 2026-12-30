@@ -25,7 +25,7 @@ Tiny Parley is released under the MIT License, © 2026 h1dr0n. It contains or do
 
 The models under CC-BY-4.0 were converted to other file formats by the speakrs project. The terms of CC-BY-4.0 are at https://creativecommons.org/licenses/by/4.0/legalcode.
 
-The Rust libraries compiled into the app are under MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, MPL-2.0 and CDLA-Permissive-2.0. Those under MPL-2.0 (cssparser, cssparser-macros, dtoa-short, option-ext, selectors) are used unmodified; their source is on https://crates.io.
+The full licence texts of the Rust and JavaScript libraries are in `third-party.txt` beside this file. The Rust libraries compiled into the app are under MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, MPL-2.0 and CDLA-Permissive-2.0. Those under MPL-2.0 (cssparser, cssparser-macros, dtoa-short, option-ext, selectors) are used unmodified; their source is on https://crates.io.
 
 ## Downloaded when the user asks for it
 
@@ -35,3 +35,18 @@ The Rust libraries compiled into the app are under MIT, Apache-2.0, BSD-2-Clause
 | Qwen3.5 4B (summaries) | Alibaba Cloud | Apache-2.0 | https://huggingface.co/Qwen |
 
 The text of the Apache License 2.0 is at https://www.apache.org/licenses/LICENSE-2.0.
+
+## MIT License
+
+Applies to these parts, which have no licence file of their own in the app:
+
+- llama.cpp: Copyright (c) 2023-2026 The ggml authors
+- Silero VAD: Copyright (c) 2020-present Silero Team
+- ONNX Runtime: Copyright (c) Microsoft Corporation
+- pyannote segmentation-3.0: Copyright (c) 2023 CNRS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

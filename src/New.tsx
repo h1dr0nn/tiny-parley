@@ -8,23 +8,53 @@ import { useStore } from "./store";
 import { Group, IconButton, type Item, MenuButton, Row, Segmented, Select, Spinner, TextField } from "./ui";
 import { Icon } from "./icons";
 
-const same = (a: Source, b: Source) =>
+export const same = (a: Source, b: Source) =>
   a.type === b.type &&
   (a.type !== "mic" || a.device === (b as typeof a).device) &&
   (a.type !== "app" || a.pid === (b as typeof a).pid);
 
 /** The last choice, kept while the app is open. */
-let last: { kind: Kind; sources: Source[]; lang: Lang | "auto" } = {
+let last: { kind: Kind; sources: Source[]; lang: Lang | "auto"; target: Lang | "auto" } = {
   kind: "meeting",
   sources: isPhone ? [{ type: "mic", device: null }] : [{ type: "mic", device: null }, { type: "system" }],
   lang: "auto",
+  target: "auto",
 };
+
+export const sourceIcon: Record<Source["type"], IconName> = { mic: "mic", system: "computer", app: "app", file: "doc" };
+
+/** Microphones and apps there are now. `look` asks again. */
+export function useSources() {
+  const [found, setFound] = useState<{ mics: Device[]; apps: RunningApp[] }>({ mics: [], apps: [] });
+  const look = () => void api.sources().then(setFound).catch(() => {});
+  useEffect(look, []);
+  return { ...found, look };
+}
+
+/** Everything there is to listen to, as menu items. */
+export function sourceItems(t: Text, perApp: boolean, found: { mics: Device[]; apps: RunningApp[] }, has: (s: Source) => boolean, pick: (s: Source) => void) {
+  const item = (s: Source): Item => ({ label: sourceName(s, t, found.mics), checked: has(s), onClick: () => pick(s) });
+  return {
+    mics: [{ heading: t.microphones }, item({ type: "mic", device: null }), ...found.mics.map((m) => item({ type: "mic", device: m.id }))] as Item[],
+    computer: [
+      { heading: t.computer },
+      item({ type: "system" }),
+      ...(perApp && found.apps.length ? ["line", { heading: t.apps }, ...found.apps.map((a) => item({ type: "app", pid: a.pid, name: a.name }))] : []),
+    ] as Item[],
+  };
+}
 
 export function sourceName(s: Source, t: Text, mics: Device[] = []): string {
   if (s.type === "mic") return s.device ? (mics.find((m) => m.id === s.device)?.name ?? t.microphone) : t.defaultMic;
   if (s.type === "app") return s.name;
   return s.type === "system" ? t.system : s.path;
 }
+
+export const targets = (t: Text): { value: Lang | "auto"; label: string }[] => [
+  { value: "auto", label: t.otherLang },
+  { value: "en", label: t.english },
+  { value: "vi", label: t.vietnamese },
+];
 
 export function New() {
   const { t, app, go, run, refresh } = useStore();
@@ -33,14 +63,13 @@ export function New() {
   const [lang, setLang] = useState(last.lang);
   const [title, setTitle] = useState("");
   const [terms, setTerms] = useState("");
-  const [found, setFound] = useState<{ mics: Device[]; apps: RunningApp[] }>({ mics: [], apps: [] });
+  const [target, setTarget] = useState(last.target);
+  const found = useSources();
   const [busy, setBusy] = useState(false);
 
-  const look = () => void api.sources().then(setFound).catch(() => {});
-  useEffect(look, []);
   useEffect(() => {
-    last = { kind, sources, lang };
-  }, [kind, sources, lang]);
+    last = { kind, sources, lang, target };
+  }, [kind, sources, lang, target]);
   if (!app) return null;
 
   const add = (s: Source) =>
@@ -51,24 +80,9 @@ export function New() {
     ]);
   const has = (s: Source) => sources.some((x) => same(x, s));
   const items = (): Item[] => {
-    const mics: Source[] = [{ type: "mic", device: null }, ...found.mics.map((m): Source => ({ type: "mic", device: m.id }))];
-    return [
-      { heading: t.microphones },
-      ...mics.map((s): Item => ({ label: sourceName(s, t, found.mics), checked: has(s), onClick: () => add(s) })),
-      "line",
-      { heading: t.computer },
-      { label: t.system, checked: has({ type: "system" }), onClick: () => add({ type: "system" }) },
-      ...(app.perApp && found.apps.length
-        ? (["line", { heading: t.apps }] as Item[]).concat(
-            found.apps.map((a): Item => {
-              const s: Source = { type: "app", pid: a.pid, name: a.name };
-              return { label: a.name, checked: has(s), onClick: () => add(s) };
-            }),
-          )
-        : []),
-    ];
+    const { mics, computer } = sourceItems(t, app.perApp, found, has, add);
+    return [...mics, "line", ...computer];
   };
-  const icon: Record<Source["type"], IconName> = { mic: "mic", system: "computer", app: "app", file: "doc" };
   const hint = { mic: t.micHint, system: t.systemHint, app: t.appHint, file: "" };
   const missing = kind === "translate" && !app.translation.ready;
 
@@ -78,7 +92,7 @@ export function New() {
     const own = terms.split(",").map((s) => s.trim()).filter(Boolean);
     const ok = await run(
       api
-        .start({ kind, title, sources, lang: lang === "auto" ? null : lang, terms: [...new Set([...own, ...app.settings.terms])] })
+        .start({ kind, title, sources, lang: lang === "auto" ? null : lang, target: target === "auto" ? null : target, terms: [...new Set([...own, ...app.settings.terms])] })
         .then((m) => {
           id = m.id;
         }),
@@ -111,12 +125,12 @@ export function New() {
 
           <Group title={t.sources}>
             {sources.map((s) => (
-              <Row key={JSON.stringify(s)} icon={icon[s.type]} label={sourceName(s, t, found.mics)} hint={hint[s.type]}>
+              <Row key={JSON.stringify(s)} icon={sourceIcon[s.type]} label={sourceName(s, t, found.mics)} hint={hint[s.type]}>
                 <IconButton icon="minus" label={t.remove} onClick={() => setSources(sources.filter((x) => x !== s))} />
               </Row>
             ))}
             <div className="row add">
-              <MenuButton checks label={t.addSource} items={items} onOpen={look} className="btn link">
+              <MenuButton checks label={t.addSource} items={items} onOpen={found.look} className="btn link">
                 <Icon name="plus" size={15} />
                 {t.addSource}
               </MenuButton>
@@ -131,6 +145,11 @@ export function New() {
               <Select label={t.language} value={lang} onChange={setLang}
                 options={[{ value: "auto", label: t.auto }, { value: "vi", label: t.vietnamese }, { value: "en", label: t.english }]} />
             </Row>
+            {kind === "translate" && (
+              <Row label={t.target}>
+                <Select label={t.target} value={target} onChange={setTarget} options={targets(t)} />
+              </Row>
+            )}
             <Row label={t.terms}>
               <TextField label={t.terms} value={terms} onChange={setTerms} placeholder={t.termsHint} className="bare" />
             </Row>

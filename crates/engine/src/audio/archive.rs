@@ -1,6 +1,6 @@
 //! Files on disk: crash-safe WAV while recording, one M4A when done.
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 use super::HI;
 #[cfg(not(target_os = "android"))]
 use anyhow::ensure;
@@ -64,9 +64,16 @@ pub fn read_wav(path: &Path) -> Result<Vec<f32>> {
     Ok(r.samples::<i16>().map_while(|s| s.ok()).map(|s| s as f32 / 32768.0).collect())
 }
 
-/// Encodes a 48 kHz mono WAV as AAC in an M4A file.
-#[cfg(target_os = "macos")]
+/// Encodes a 48 kHz mono WAV as AAC in an M4A file. `out` appears only when it is complete.
 pub fn to_m4a(wav: &Path, out: &Path) -> Result<()> {
+    let tmp = out.with_extension("part.m4a");
+    encode(wav, &tmp).and_then(|_| Ok(std::fs::rename(&tmp, out)?)).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn encode(wav: &Path, out: &Path) -> Result<()> {
     let r = std::process::Command::new("/usr/bin/afconvert")
         .args(["-f", "m4af", "-d", "aac", "-b", "96000"])
         .arg(wav)
@@ -77,12 +84,12 @@ pub fn to_m4a(wav: &Path, out: &Path) -> Result<()> {
 }
 
 #[cfg(target_os = "android")]
-pub fn to_m4a(wav: &Path, out: &Path) -> Result<()> {
+fn encode(wav: &Path, out: &Path) -> Result<()> {
     crate::android::call("encode", &[&wav.to_string_lossy(), &out.to_string_lossy()]).map(drop)
 }
 
 #[cfg(windows)]
-pub fn to_m4a(wav: &Path, out: &Path) -> Result<()> {
+fn encode(wav: &Path, out: &Path) -> Result<()> {
     use windows::{
         Win32::{Media::MediaFoundation::*, System::Com::*},
         core::HSTRING,

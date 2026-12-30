@@ -16,6 +16,29 @@ import { useStore } from "./store";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
+/** Lets something that opened leave the same way: when it is removed, a copy of it fades out where it was. */
+function useLeave(box: RefObject<HTMLElement | null>, there = true) {
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !there) return;
+    return () => {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches || !el.isConnected) return;
+      const copy = el.cloneNode(true) as HTMLElement;
+      const [from, to] = [el, copy].map((e) => [e, ...e.querySelectorAll<HTMLElement>("*")]);
+      copy.classList.add("leaving");
+      copy.inert = true;
+      document.body.append(copy);
+      from.forEach((e, i) => {
+        if (e.scrollTop) to[i].scrollTop = e.scrollTop;
+        if (e instanceof HTMLTextAreaElement || e instanceof HTMLInputElement) (to[i] as HTMLInputElement).value = e.value;
+      });
+      const time = { duration: 140, easing: "cubic-bezier(0.4, 0, 0.8, 0.4)", fill: "forwards" } as const;
+      copy.animate({ opacity: 0 }, time).finished.finally(() => copy.remove());
+      (copy.classList.contains("scrim") ? copy.firstElementChild : copy)?.animate({ scale: "0.97" }, time);
+    };
+  }, [there]);
+}
+
 export function Button(p: {
   children: ReactNode;
   onClick: () => void;
@@ -159,6 +182,7 @@ export function Popover(p: { anchor: RefObject<HTMLElement | null>; onClose: () 
   const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" });
   const close = useRef(p.onClose);
   close.current = p.onClose;
+  useLeave(box);
   useLayoutEffect(() => {
     const place = () => {
       const a = p.anchor.current?.getBoundingClientRect();
@@ -334,6 +358,19 @@ export function MenuButton(p: { label: string; items: Item[] | (() => Item[]); i
   );
 }
 
+/** The menu of a right click, at the pointer. Goes inside what was clicked. */
+export function ContextMenu(p: { at: { x: number; y: number }; items: Item[]; onClose: () => void }) {
+  const point = useRef<HTMLSpanElement>(null);
+  return (
+    <>
+      <span ref={point} style={{ position: "fixed", left: p.at.x, top: p.at.y - 6 }} />
+      <Popover anchor={point} onClose={p.onClose} role="menu">
+        <MenuList items={p.items} onClose={p.onClose} />
+      </Popover>
+    </>
+  );
+}
+
 /** Pop-up button: shows the current choice, opens the list of choices. */
 export function Select<T extends string>(p: { value: T; options: { value: T; label: string; hint?: string }[]; onChange: (v: T) => void; label: string; placeholder?: string; onOpen?: () => void }) {
   const now = p.options.find((o) => o.value === p.value);
@@ -399,8 +436,10 @@ export function Empty(p: { icon: IconName; title: string; text?: string; childre
 /** A window over the app. Closes with Escape, its own button, or a click outside. */
 export function Modal(p: { label: string; className?: string; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
+  const all = useRef<HTMLDivElement>(null);
   const close = useRef(p.onClose);
   close.current = p.onClose;
+  useLeave(all);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     box.current?.focus();
@@ -422,7 +461,7 @@ export function Modal(p: { label: string; className?: string; onClose: () => voi
     };
   }, []);
   return (
-    <div className="scrim modal-scrim" onPointerDown={(e) => e.target === e.currentTarget && close.current()}>
+    <div className="scrim modal-scrim" ref={all} onPointerDown={(e) => e.target === e.currentTarget && close.current()}>
       <div className={cx("modal", p.className)} role="dialog" aria-modal="true" aria-label={p.label} tabIndex={-1} ref={box}>{p.children}</div>
     </div>
   );
@@ -434,7 +473,9 @@ export function Alert() {
   const t = useStore((s) => s.t);
   const box = useRef<HTMLDivElement>(null);
   const id = useId();
+  const all = useRef<HTMLDivElement>(null);
   const close = () => useStore.setState({ ask: null });
+  useLeave(all, !!ask);
   useEffect(() => {
     if (!ask) return;
     const before = document.activeElement as HTMLElement | null;
@@ -443,7 +484,7 @@ export function Alert() {
   }, [ask]);
   if (!ask) return null;
   return (
-    <div className="scrim">
+    <div className="scrim" ref={all}>
       <div className="alert" role="alertdialog" aria-labelledby={id} ref={box}
         onKeyDown={(e) => {
           if (e.key === "Escape") close();
@@ -468,9 +509,11 @@ export function Alert() {
 export function Notice() {
   const n = useStore((s) => s.notice);
   const t = useStore((s) => s.t);
+  const box = useRef<HTMLDivElement>(null);
+  useLeave(box, !!n);
   if (!n) return null;
   return (
-    <div className={cx("notice", n.bad && "bad")} role="status">
+    <div className={cx("notice", n.bad && "bad")} role="status" ref={box}>
       <Icon name={n.bad ? "warning" : "check"} size={17} />
       <span>{n.text}</span>
       {n.bad && (

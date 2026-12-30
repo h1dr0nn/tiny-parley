@@ -22,7 +22,7 @@
     "publisher": "h1dr0n",
     "category": "Productivity",
     "copyright": "Copyright © 2026 h1dr0n",
-    "resources": { "resources/models": "models", "resources/llama": "llama", "../LICENSES.md": "LICENSES.md" },
+    "resources": { "resources/models": "models", "resources/llama": "llama", "resources/third-party.txt": "third-party.txt", "../LICENSES.md": "LICENSES.md", "../LICENSE": "LICENSE" },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }

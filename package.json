@@ -7,10 +7,11 @@
   "type": "module",
   "scripts": {
     "resources": "node scripts/fetch-resources.mjs",
+    "licenses:write": "node scripts/licenses.mjs",
     "dev": "vite",
     "build": "tsc && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --dir src",
     "tauri": "tauri"
   },
   "dependencies": {

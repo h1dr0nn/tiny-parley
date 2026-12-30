@@ -75,6 +75,12 @@ pub struct Meeting {
     pub duration: f32,
     pub lang: LangChoice,
     pub sources: Vec<Source>,
+    /// Sources turned off, by their place in `sources`.
+    #[serde(default)]
+    pub off: Vec<usize>,
+    /// What everything is translated to. None: the other language of the two.
+    #[serde(default)]
+    pub target: LangChoice,
     #[serde(default)]
     pub terms: Vec<String>,
     #[serde(default)]
@@ -94,7 +100,19 @@ pub struct Meeting {
     pub problem: Option<String>,
 }
 
+pub fn translate_to(target: LangChoice, lang: Lang) -> Option<Lang> {
+    match target {
+        None => Some(lang.other()),
+        Some(t) => Some(t).filter(|t| *t != lang),
+    }
+}
+
 impl Meeting {
+    /// The language to translate something said in `lang` to; None if it is that language already.
+    pub fn translate_to(&self, lang: Lang) -> Option<Lang> {
+        translate_to(self.target, lang)
+    }
+
     /// The language spoken for longest.
     pub fn main_lang(&self) -> Lang {
         let time = |l| self.segments.iter().filter(|s| s.lang == l).map(|s| s.end - s.start).sum::<f32>();
@@ -200,6 +218,11 @@ impl Store {
         self.items.lock().get(id).map(|i| i.m.clone())
     }
 
+    /// Looks at a recording without copying it.
+    pub fn read<T>(&self, id: &str, f: impl FnOnce(&Meeting) -> T) -> Option<T> {
+        self.items.lock().get(id).map(|i| f(&i.m))
+    }
+
     pub fn dir(&self, id: &str) -> Option<PathBuf> {
         self.items.lock().get(id).map(|i| i.dir.clone())
     }
@@ -234,7 +257,18 @@ impl Store {
     pub fn trash(&self, id: &str) -> Result<()> {
         let dir = self.dir(id).context("recording not found")?;
         #[cfg(not(target_os = "android"))]
-        trash::delete(&dir)?;
+        {
+            // the player lets go of the audio a moment after it is closed
+            use std::time::{Duration, Instant};
+            let began = Instant::now();
+            while let Err(e) = trash::delete(&dir) {
+                if began.elapsed() > Duration::from_secs(4) {
+                    log::error!("trash: {e}");
+                    anyhow::bail!("a file of the recording is in use");
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
         // there is no trash for an app's own files
         #[cfg(target_os = "android")]
         fs::remove_dir_all(&dir)?;
@@ -346,8 +380,10 @@ fn excerpt(text: &str, q: &str) -> Option<String> {
 pub struct Journal(fs::File);
 
 impl Journal {
+    pub const FILE: &str = "data/journal.jsonl";
+
     pub fn open(dir: &Path) -> Result<Self> {
-        Ok(Self(fs::OpenOptions::new().create(true).append(true).open(dir.join("data/journal.jsonl"))?))
+        Ok(Self(fs::OpenOptions::new().create(true).append(true).open(dir.join(Self::FILE))?))
     }
 
     pub fn add(&mut self, s: &Segment) -> Result<()> {
@@ -358,7 +394,7 @@ impl Journal {
 
     /// Last version of every segment, in time order.
     pub fn read(dir: &Path) -> Vec<Segment> {
-        let text = fs::read_to_string(dir.join("data/journal.jsonl")).unwrap_or_default();
+        let text = fs::read_to_string(dir.join(Self::FILE)).unwrap_or_default();
         let mut by_id: HashMap<u32, Segment> = HashMap::new();
         for s in text.lines().filter_map(|l| serde_json::from_str::<Segment>(l).ok()) {
             by_id.insert(s.id, s);
@@ -366,6 +402,22 @@ impl Journal {
         let mut v: Vec<Segment> = by_id.into_values().collect();
         v.sort_by(|a, b| a.start.total_cmp(&b.start));
         v
+    }
+}
+
+impl Meeting {
+    /// Takes over what the journal has, keeping translations, which it does not.
+    pub fn recover(&mut self, journal: Vec<Segment>) {
+        for mut j in journal {
+            match self.segments.iter_mut().find(|s| s.id == j.id) {
+                Some(s) => {
+                    j.translation = j.translation.or(s.translation.take());
+                    *s = j;
+                }
+                None => self.segments.push(j),
+            }
+        }
+        self.segments.sort_by(|a, b| a.start.total_cmp(&b.start));
     }
 }
 
@@ -405,6 +457,8 @@ pub(crate) mod tests {
             duration: 66.0,
             lang: None,
             sources: vec![],
+            off: vec![],
+            target: None,
             terms: vec![],
             speakers: vec![
                 Speaker { key: "0-0".into(), name: None, me: true },
@@ -463,6 +517,30 @@ pub(crate) mod tests {
         assert_eq!(v.len(), 2);
         assert_eq!(v[0].speaker.as_deref(), Some("0-7"));
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_save_in_the_middle_does_not_hide_the_journal() {
+        let full = sample("x").segments;
+        let mut m = sample("x");
+        // saved early, when only the first one was there
+        m.segments.truncate(1);
+        m.segments[0].translation = Some("kept".into());
+        m.segments[0].speaker = None;
+        let mut journal = full.clone();
+        journal[0].translation = None;
+        m.recover(journal);
+        assert_eq!(m.segments.iter().map(|s| s.id).collect::<Vec<_>>(), full.iter().map(|s| s.id).collect::<Vec<_>>());
+        assert_eq!(m.segments[0].translation.as_deref(), Some("kept"));
+        assert_eq!(m.segments[0].speaker, full[0].speaker);
+    }
+
+    #[test]
+    fn translates_to_the_chosen_language_only() {
+        let mut m = sample("x");
+        assert_eq!((m.translate_to(Lang::Vi), m.translate_to(Lang::En)), (Some(Lang::En), Some(Lang::Vi)));
+        m.target = Some(Lang::En);
+        assert_eq!((m.translate_to(Lang::Vi), m.translate_to(Lang::En)), (Some(Lang::En), None));
     }
 
     #[test]
