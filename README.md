@@ -1,13 +1,13 @@
 # Tiny Parley
 
-A Windows and macOS app that records meetings and bilingual conversations in Vietnamese and English.
+Records conversations, marks who said what, translates them live and writes the summary, on your own device.
 
-- **Meeting**: live transcript with each speaker marked. Afterwards an AI writes the minutes.
-- **Translation**: every sentence is translated as it is spoken, Vietnamese to English and back.
+- **Meeting**: a live transcript with each speaker marked. Afterwards an AI writes the minutes.
+- **Translation**: every sentence appears with its translation as it is spoken.
 - Records several sources at once: microphones, everything the computer plays, or single apps such as Zoom or a browser.
 - Several recordings can run at the same time.
 
-Speech recognition, speaker separation and translation run on the computer. Summaries can too, or they can use Claude, OpenAI, Gemini, Claude Code or any OpenAI-compatible server. With a cloud provider, the text of the transcript is sent to it; audio never is.
+Speech recognition, speaker separation and translation run on the device. Summaries can too, or they can use Claude, OpenAI, Gemini, Claude Code or any OpenAI-compatible server. With a cloud provider, the text of the transcript is sent to it; audio never is.
 
 ## What a recording leaves behind
 
@@ -23,11 +23,17 @@ One folder per recording, in `Documents/Tiny Parley` unless changed in Settings:
 
 File names follow the interface language. The app also exports Markdown, plain text and SRT.
 
+## Status
+
+- Windows 11: works. Windows 10 should, but has not been tried.
+- macOS 14.6 on Apple silicon: written, not tested yet.
+- Android: in progress.
+- Spoken languages so far: Vietnamese and English. TinyASR has models for 75.
+
 ## Requirements
 
-- Windows 10 or 11 (64-bit), or macOS 14.6 on Apple silicon
 - For local summaries: 3 GB of disk space, and preferably a graphics card with 6 GB of memory
-- For translation: 1.2 GB of disk space
+- For translation: 1.4 GB of disk space
 
 ## Building
 

@@ -105,7 +105,7 @@ export function Summary({ m, onSeek, edit, setEdit }: { m: Opened; onSeek: (t: n
   if (!app?.canSummarize) {
     return (
       <Empty icon="doc" title={t.needModel} text={t.needModelHint}>
-        <Button big kind="primary" onClick={() => useStore.setState({ settings: "ai" })}>{t.chooseModel}</Button>
+        <Button big kind="primary" onClick={() => useStore.setState({ settings: "models" })}>{t.chooseModel}</Button>
       </Empty>
     );
   }

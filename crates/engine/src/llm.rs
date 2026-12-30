@@ -247,6 +247,25 @@ pub fn quiet(cmd: &mut Command) {
     let _ = cmd;
 }
 
+/// Signs in to Claude Code, which opens the browser. In a window of its own on Windows, as it may ask for a code.
+/// Returns when the user is done.
+pub fn claude_login() -> Result<()> {
+    let mut cmd = std::process::Command::new(claude_path().context("Claude Code was not found")?);
+    cmd.args(["auth", "login"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NEW_CONSOLE: u32 = 0x10;
+        cmd.creation_flags(CREATE_NEW_CONSOLE);
+    }
+    #[cfg(not(windows))]
+    cmd.stdin(std::process::Stdio::null());
+    if !cmd.status()?.success() {
+        bail!("Claude Code: login was not completed");
+    }
+    Ok(())
+}
+
 pub fn claude_path() -> Option<std::path::PathBuf> {
     let name = if cfg!(windows) { "claude.exe" } else { "claude" };
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from);

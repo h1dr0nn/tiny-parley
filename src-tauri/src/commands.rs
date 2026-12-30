@@ -275,6 +275,11 @@ pub fn list_models(provider: Provider, base_url: String) -> Out<Vec<String>> {
     Llm { provider, model: String::new(), base_url, key: settings::key(provider) }.models().map_err(text)
 }
 
+#[tauri::command(async)]
+pub fn claude_login() -> Out<()> {
+    llm::claude_login().map_err(text)
+}
+
 /// A tiny request to the attached model: shows that key, address and model work together.
 #[tauri::command(async)]
 pub fn test_model(st: tauri::State<State>) -> Out<()> {

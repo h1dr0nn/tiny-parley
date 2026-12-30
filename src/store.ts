@@ -29,7 +29,7 @@ const HISTORY = 48;
 const quiet = (): Live => ({ elapsed: 0, paused: false, levels: [], history: [], partial: {}, lost: {}, step: null });
 
 export type Page = { name: "new" } | { name: "recording"; id: string };
-export type SettingsTab = "general" | "ai" | "translation" | "about";
+export type SettingsTab = "general" | "models" | "about";
 
 export interface Ask {
   title: string;

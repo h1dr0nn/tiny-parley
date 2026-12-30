@@ -161,6 +161,7 @@ export const api = {
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
   setKey: (provider: Provider, key: string) => invoke<void>("set_key", { provider, key }),
   listModels: (provider: Provider, baseUrl: string) => invoke<string[]>("list_models", { provider, baseUrl }),
+  claudeLogin: () => invoke<void>("claude_login"),
   testModel: () => invoke<void>("test_model"),
   downloadModel: (which: ModelName) => invoke<void>("download_model", { which }),
   cancelDownload: (which: ModelName) => invoke<void>("cancel_download", { which }),
