@@ -307,6 +307,15 @@
   display: none;
 }
 
+/* as wide as the page and its edges: more would let it scroll sideways */
+[data-os="android"] .quick {
+  margin-top: -16px;
+}
+
+[data-os="android"] .quick::before {
+  inset: 0 -12px;
+}
+
 [data-os="android"] .quick-btn {
   flex: 1 1 0;
   max-width: none;
@@ -600,7 +609,16 @@
 /* Two languages, one above the other */
 
 [data-os="android"] .split-view {
-  padding-bottom: calc(var(--bottom) + 140px);
+  padding-bottom: calc(var(--bottom) + 150px);
+}
+
+[data-os="android"] .split-view > .page {
+  padding-top: 0;
+}
+
+[data-os="android"] .split-view .quick {
+  margin-top: 0;
+  padding-bottom: 10px;
 }
 
 [data-os="android"] :is(.panes, .split-view > .page) {
