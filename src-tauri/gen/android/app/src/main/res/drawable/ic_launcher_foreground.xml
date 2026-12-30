@@ -1,10 +1,9 @@
+<!-- from design/AppIcon.icon, scaled into the middle that every icon shape keeps -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp"
     android:viewportWidth="1024" android:viewportHeight="1024">
-    <path android:fillColor="#F2453A" android:pathData="M222,463a26,26 0 0 1 52,0v98a26,26 0 0 1 -52,0z" />
-    <path android:fillColor="#F2453A" android:pathData="M310,368a26,26 0 0 1 52,0v288a26,26 0 0 1 -52,0z" />
-    <path android:fillColor="#F2453A" android:pathData="M398,423a26,26 0 0 1 52,0v178a26,26 0 0 1 -52,0z" />
-    <path android:fillColor="#2C313B" android:pathData="M486,323a26,26 0 0 1 52,0v378a26,26 0 0 1 -52,0z" />
-    <path android:fillColor="#2C313B" android:pathData="M574,388a26,26 0 0 1 52,0v248a26,26 0 0 1 -52,0z" />
-    <path android:fillColor="#2C313B" android:pathData="M662,448a26,26 0 0 1 52,0v128a26,26 0 0 1 -52,0z" />
-    <path android:fillColor="#2C313B" android:pathData="M750,483a26,26 0 0 1 52,0v58a26,26 0 0 1 -52,0z" />
+    <group android:scaleX="0.71" android:scaleY="0.71" android:translateX="139" android:translateY="114">
+        <path android:fillColor="#FFD9D1" android:fillAlpha="0.6" android:pathData="M326,222h170a160,160 0 0 1 160,160v32a160,160 0 0 1 -160,160h-170a160,160 0 0 1 -160,-160v-32a160,160 0 0 1 160,-160zM366,564C316,604 258,628 190,638C168,642 156,626 168,608C192,574 206,524 204,454z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M528,430h170a160,160 0 0 1 160,160v32a160,160 0 0 1 -160,160h-170a160,160 0 0 1 -160,-160v-32a160,160 0 0 1 160,-160zM820,662C818,732 832,782 856,816C868,834 856,850 834,846C766,836 708,812 658,772z" />
+        <path android:fillColor="#EE3129" android:pathData="M468,580a22,22 0 0 1 44,0v52a22,22 0 0 1 -44,0zM550,525a22,22 0 0 1 44,0v162a22,22 0 0 1 -44,0zM632,562a22,22 0 0 1 44,0v88a22,22 0 0 1 -44,0zM714,595a22,22 0 0 1 44,0v22a22,22 0 0 1 -44,0z" />
+    </group>
 </vector>

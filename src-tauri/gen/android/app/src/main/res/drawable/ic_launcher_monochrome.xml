@@ -1,0 +1,8 @@
+<!-- one colour only: the wave is a hole, and a gap keeps the two bubbles apart -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp"
+    android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:scaleX="0.71" android:scaleY="0.71" android:translateX="139" android:translateY="114">
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.6" android:pathData="M326,222H496A160,160 0 0 1 656,382V402H528A188,188 0 0 0 340.7,574H326A160,160 0 0 1 166,414V382A160,160 0 0 1 326,222zM340,570V582C300,608 250,629 190,638C168,642 156,626 168,608C192,574 206,524 204,454z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M528,430h170a160,160 0 0 1 160,160v32a160,160 0 0 1 -160,160h-170a160,160 0 0 1 -160,-160v-32a160,160 0 0 1 160,-160zM820,662C818,732 832,782 856,816C868,834 856,850 834,846C766,836 708,812 658,772zM468,580v52a22,22 0 0 0 44,0v-52a22,22 0 0 0 -44,0zM550,525v162a22,22 0 0 0 44,0v-162a22,22 0 0 0 -44,0zM632,562v88a22,22 0 0 0 44,0v-88a22,22 0 0 0 -44,0zM714,595v22a22,22 0 0 0 44,0v-22a22,22 0 0 0 -44,0z" />
+    </group>
+</vector>
