@@ -25,7 +25,7 @@ pub fn fetch(f: &File, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(
     fs::create_dir_all(to.parent().context("no folder")?)?;
     let part = to.with_extension("part");
     let http: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).build())
+        .tls_config(crate::tls())
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(60)))
         .build()

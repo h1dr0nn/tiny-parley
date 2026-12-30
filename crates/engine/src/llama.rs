@@ -27,7 +27,12 @@ impl Server {
             let r = || std::collections::hash_map::RandomState::new().build_hasher().finish();
             format!("{:016x}{:016x}", r(), r())
         };
-        let exe = folder.join(if cfg!(windows) { "llama-server.exe" } else { "llama-server" });
+        let exe = folder.join(match std::env::consts::OS {
+            "windows" => "llama-server.exe",
+            // programs can only run from the app's library folder, where every file is called lib*.so
+            "android" => "libllama-server.so",
+            _ => "llama-server",
+        });
         let mut cmd = Command::new(&exe);
         cmd.arg("-m")
             .arg(model)
@@ -38,6 +43,9 @@ impl Server {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        // the big cores of a phone; the small ones only slow the others down
+        #[cfg(target_os = "android")]
+        cmd.args(["-t", "4"]).env("LD_LIBRARY_PATH", folder);
         quiet(&mut cmd);
         let child = cmd.spawn().with_context(|| exe.display().to_string())?;
         #[cfg(windows)]

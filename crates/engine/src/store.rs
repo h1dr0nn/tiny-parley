@@ -233,7 +233,11 @@ impl Store {
 
     pub fn trash(&self, id: &str) -> Result<()> {
         let dir = self.dir(id).context("recording not found")?;
+        #[cfg(not(target_os = "android"))]
         trash::delete(&dir)?;
+        // there is no trash for an app's own files
+        #[cfg(target_os = "android")]
+        fs::remove_dir_all(&dir)?;
         self.items.lock().remove(id);
         Ok(())
     }

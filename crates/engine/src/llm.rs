@@ -69,7 +69,7 @@ impl Llm {
             c = c.proxy(None);
         }
         c
-            .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).build())
+            .tls_config(crate::tls())
             .timeout_connect(Some(Duration::from_secs(15)))
             .timeout_recv_response(Some(Duration::from_secs(if own { 3600 } else { 300 })))
             .http_status_as_error(false)

@@ -24,7 +24,9 @@ const MAX_EMBED: usize = SR * 10;
 
 #[cfg(target_os = "macos")]
 pub const FAST: ExecutionMode = ExecutionMode::CoreMl;
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "android")]
+pub const FAST: ExecutionMode = ExecutionMode::Cpu;
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
 pub const FAST: ExecutionMode = ExecutionMode::Cuda;
 
 fn segmentation(dir: &Path, step: f32, mode: ExecutionMode) -> Result<SegmentationModel> {
@@ -52,6 +54,9 @@ pub struct Diarizer {
 
 impl Diarizer {
     pub fn open(dir: &Path) -> Result<Self> {
+        if matches!(FAST, ExecutionMode::Cpu) {
+            return Self::open_on(dir, FAST);
+        }
         // a driver may load the models and still fail to run them, so they are tried on silence
         let fast = Self::open_on(dir, FAST).and_then(|mut d| d.run(&vec![0.0; SR * 11]).map(|_| d));
         fast.or_else(|e| {

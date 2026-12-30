@@ -1,7 +1,10 @@
 //! Files on disk: crash-safe WAV while recording, one M4A when done.
 
+#[cfg(any(windows, test))]
 use super::HI;
-use anyhow::{Context, Result, ensure};
+#[cfg(not(target_os = "android"))]
+use anyhow::ensure;
+use anyhow::{Context, Result};
 use std::{fs::File, io::BufWriter, path::Path};
 
 /// WAV writer whose header is kept valid, so a crash loses at most a few seconds.
@@ -71,6 +74,11 @@ pub fn to_m4a(wav: &Path, out: &Path) -> Result<()> {
         .output()?;
     ensure!(r.status.success(), "afconvert: {}", String::from_utf8_lossy(&r.stderr));
     Ok(())
+}
+
+#[cfg(target_os = "android")]
+pub fn to_m4a(wav: &Path, out: &Path) -> Result<()> {
+    crate::android::call("encode", &[&wav.to_string_lossy(), &out.to_string_lossy()]).map(drop)
 }
 
 #[cfg(windows)]

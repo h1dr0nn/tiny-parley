@@ -1,4 +1,6 @@
 //! Capture, alignment, echo removal and archive files.
+#[cfg(target_os = "android")]
+mod android;
 pub mod archive;
 #[cfg(target_os = "macos")]
 mod mac;
@@ -73,6 +75,8 @@ pub enum CaptureEvent {
     Restored { track: usize },
 }
 
+#[cfg(target_os = "android")]
+use android as os;
 #[cfg(windows)]
 use win as os;
 #[cfg(target_os = "macos")]

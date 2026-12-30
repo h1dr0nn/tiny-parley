@@ -15,6 +15,8 @@ impl Awake {
             use windows::Win32::System::Power::*;
             SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
         }
+        #[cfg(target_os = "android")]
+        crate::android::tell("hold", &[]);
         Self {
             #[cfg(target_os = "macos")]
             child: std::process::Command::new("/usr/bin/caffeinate")
@@ -34,6 +36,8 @@ impl Drop for Awake {
             use windows::Win32::System::Power::*;
             SetThreadExecutionState(ES_CONTINUOUS);
         }
+        #[cfg(target_os = "android")]
+        crate::android::tell("release", &[]);
         #[cfg(target_os = "macos")]
         if let Some(c) = &mut self.child {
             let _ = c.kill();
