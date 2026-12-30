@@ -9,7 +9,7 @@ import { Player, usePlayback } from "./Player";
 import { Send } from "./phone";
 import { type Live, askTrash, speakerName, useStore } from "./store";
 import { Rewrite, Summary } from "./Summary";
-import { Follow, SpeakerChip, Transcript } from "./Transcript";
+import { Follow, SpeakerChip, Split, Transcript } from "./Transcript";
 import { Empty, type Item, MenuButton, Segmented, Spinner } from "./ui";
 
 /** The title in the toolbar, changed in place. */
@@ -120,6 +120,8 @@ function Running({ m }: { m: Opened }) {
   const live = useStore((s) => s.live[m.id]);
   const recording = m.status === "recording";
   const empty = !m.segments.length && !Object.keys(live?.partial ?? {}).length;
+  const view = useStore((s) => s.app?.settings.translationView);
+  const panes = recording && m.kind === "translate" && !empty && view !== "beside";
   return (
     <>
       <Toolbar>
@@ -127,7 +129,12 @@ function Running({ m }: { m: Opened }) {
         <span className="grow" data-tauri-drag-region />
         <span className="chips">{m.speakers.map((s) => <SpeakerChip key={s.key} m={m} id={s.key} />)}</span>
       </Toolbar>
-      <Follow on={recording}>
+      {panes ? (
+        <div className="split-view">
+          <div className="page"><Quick m={m} /></div>
+          <Split m={m} live={live} one={view === "one"} />
+        </div>
+      ) : <Follow on={recording}>
         <div className="page">
           {recording && <Quick m={m} />}
           {!recording && (
@@ -142,7 +149,7 @@ function Running({ m }: { m: Opened }) {
           {!empty && <Transcript m={m} live={recording ? live : undefined} />}
           {empty && recording && <Empty icon="waves" title={live?.paused ? t.paused : t.listening} text={t.listeningHint} />}
         </div>
-      </Follow>
+      </Follow>}
       {recording && <LiveBar m={m} live={live} />}
     </>
   );

@@ -31,3 +31,5 @@
 **The default microphone and the computer's audio are switches** when a recording is set up. They are always there; only sources that were added can be removed.
 
 **The app icon is one Icon Composer document**, `design/AppIcon.icon`, with a light and a dark version. `scripts/icons.py` draws the other sizes from the same shapes.
+
+**A running translation is shown in two panes**, all English above all Vietnamese, so each reader follows one language. Settings has two other layouts: one pane in one language, or originals with their translation beside them. A finished recording always shows originals with translations, which is what checking and editing need.

@@ -122,15 +122,64 @@ const Line = memo(function Line({ m, s, on, onSeek }: { m: Opened; s: Segment; o
   );
 });
 
-export function Transcript({ m, time, onSeek, live, tail }: { m: Opened; time?: number; onSeek?: (t: number) => void; live?: Live; tail?: ReactNode }) {
+/** The whole conversation in one language, whoever spoke which. What was not translated stays as it was said. */
+function InLang({ m, live, lang }: { m: Opened; live?: Live; lang: Lang }) {
   const { t } = useStore();
-  // one block per turn: consecutive sentences by the same person
+  const show = (s: { lang: Lang; text: string; translation?: string }) => {
+    if (s.lang === lang) return <p lang={lang}>{s.text}</p>;
+    if (s.translation) return <p lang={lang}>{s.translation}</p>;
+    return into(m, s.lang) === lang ? <p className="dim">…</p> : <p lang={s.lang} className="dim">{s.text}</p>;
+  };
+  return (
+    <div className="transcript">
+      {turns(m.segments).map((b) => (
+        <section key={b[0].id}>
+          <header>
+            <span className="who" style={{ color: speakerColor(m, b[0].speaker) }}>{speakerName(m, b[0].speaker, t)}</span>
+            <span className="stamp num">{clock(b[0].start)}</span>
+          </header>
+          <div>{b.map((s) => <div key={s.id} className="line">{show(s)}</div>)}</div>
+        </section>
+      ))}
+      {Object.entries(live?.partial ?? {}).map(([track, p]) => (
+        <section key={`p${track}`} className="partial"><div className="line">{show(p)}</div></section>
+      ))}
+    </div>
+  );
+}
+
+/** A running translation in panes of one language each: English above Vietnamese, or only the one that is read. */
+export function Split({ m, live, one }: { m: Opened; live?: Live; one: boolean }) {
+  const { t, app } = useStore();
+  const langs: Lang[] = one ? [m.target ?? app?.lang ?? "en"] : ["en", "vi"];
+  return (
+    <div className="panes">
+      {langs.map((lang) => (
+        <section key={lang} className="pane" aria-label={lang === "en" ? t.english : t.vietnamese}>
+          <h2>{lang === "en" ? t.english : t.vietnamese}</h2>
+          <div className="pane-body">
+            <Follow on><div className="page"><InLang m={m} live={live} lang={lang} /></div></Follow>
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** One block per turn: consecutive sentences by the same person. */
+function turns(segments: Segment[]): Segment[][] {
   const blocks: Segment[][] = [];
-  for (const s of m.segments) {
+  for (const s of segments) {
     const b = blocks.at(-1);
     if (b && b[0].speaker === s.speaker && s.start - b[b.length - 1].end < 30) b.push(s);
     else blocks.push([s]);
   }
+  return blocks;
+}
+
+export function Transcript({ m, time, onSeek, live, tail }: { m: Opened; time?: number; onSeek?: (t: number) => void; live?: Live; tail?: ReactNode }) {
+  const { t } = useStore();
+  const blocks = turns(m.segments);
   const current = time == null || time === 0 ? undefined : m.segments.findLast((s) => s.start <= time + 0.05 && time <= s.end + 0.6)?.id;
   const partial = Object.entries(live?.partial ?? {});
   return (

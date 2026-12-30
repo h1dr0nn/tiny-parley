@@ -844,11 +844,21 @@ html:not(.unfocused) .entry[aria-current] + .entry-more .icon-btn {
 .quick {
   position: sticky;
   z-index: 4;
-  top: 8px;
+  top: 0;
   display: flex;
-  gap: 8px;
-  margin: 0 0 14px;
+  gap: 6px;
+  margin: -26px 0 0;
+  padding: 10px 0 18px;
   pointer-events: none;
+}
+
+/* the text fades out below the buttons instead of showing between them */
+.quick::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -24px;
+  background: linear-gradient(var(--bg) 66%, transparent);
 }
 
 .quick-btn {
@@ -858,8 +868,8 @@ html:not(.unfocused) .entry[aria-current] + .entry-more .icon-btn {
   height: 30px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 9px 0 10px;
+  gap: 5px;
+  padding: 0 5px 0 7px;
   border-radius: 15px;
   font-size: 12.5px;
   font-weight: 500;
@@ -878,6 +888,10 @@ html:not(.unfocused) .entry[aria-current] + .entry-more .icon-btn {
 .quick-btn .icon {
   flex: none;
   color: var(--text-2);
+}
+
+.quick-btn .icon:last-child {
+  margin-left: -3px;
 }
 
 .quick-btn [data-off] {
@@ -1644,6 +1658,87 @@ button.stamp:hover {
 
 .partial .tr {
   color: var(--text-3);
+}
+
+/* a running translation: one language above the other, each scrolling on its own */
+.split-view {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: var(--bar-h) 0 100px;
+}
+
+.split-view > .page {
+  flex: none;
+  width: 100%;
+  max-width: none;
+  padding: 0 20px;
+}
+
+.split-view .quick {
+  position: static;
+  margin: 0;
+  padding: 10px 0;
+}
+
+.split-view .quick::before {
+  content: none;
+}
+
+.panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 10px;
+  padding: 0 20px;
+}
+
+.pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--fill);
+}
+
+.pane h2 {
+  flex: none;
+  padding: 10px 18px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.pane-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+main .pane .scroll {
+  padding: 0;
+}
+
+.pane .page {
+  max-width: none;
+  padding: 0 18px;
+}
+
+.pane .transcript section {
+  margin-bottom: 10px;
+}
+
+.pane .line {
+  padding-right: 10px;
+  font-size: 17px;
+  line-height: 1.5;
+  letter-spacing: -0.014em;
+}
+
+.pane .to-end {
+  bottom: 10px;
 }
 
 .seg-edit {

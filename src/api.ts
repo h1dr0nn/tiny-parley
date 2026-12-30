@@ -8,6 +8,8 @@ export type Kind = "meeting" | "translate";
 export type Status = "recording" | "processing" | "ready";
 export type Provider = "anthropic" | "openai" | "gemini" | "custom" | "claudecode" | "local";
 export type Theme = "auto" | "light" | "dark";
+/** A running translation: a pane for each language, one pane in one language, or originals with their translation. */
+export type TranslationView = "two" | "one" | "beside";
 export type ModelName = "translation" | "summary";
 
 export type Source =
@@ -72,6 +74,7 @@ export interface Entry {
 export interface Settings {
   ui: Lang | null;
   theme: Theme;
+  translationView: TranslationView;
   folder: string | null;
   provider: Provider | null;
   models: Partial<Record<Provider, string>>;

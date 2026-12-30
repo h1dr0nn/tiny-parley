@@ -597,6 +597,24 @@
   border-radius: 24px;
 }
 
+/* Two languages, one above the other */
+
+[data-os="android"] .split-view {
+  padding-bottom: calc(var(--bottom) + 140px);
+}
+
+[data-os="android"] :is(.panes, .split-view > .page) {
+  padding-inline: 12px;
+}
+
+[data-os="android"] main:has(.live-bar) .pane .scroll {
+  padding: 0;
+}
+
+[data-os="android"] .pane .to-end {
+  bottom: 8px;
+}
+
 /* Settings and messages */
 
 [data-os="android"] .modal {
