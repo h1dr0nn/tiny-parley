@@ -37,6 +37,8 @@ pub struct Settings {
     /// Extra instructions sent with every summary.
     pub instructions: String,
     pub terms: Vec<String>,
+    /// Does not look for a newer version by itself.
+    pub manual_updates: bool,
     /// The first-run pages were seen.
     pub welcomed: bool,
 }

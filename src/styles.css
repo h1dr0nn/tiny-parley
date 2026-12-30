@@ -362,6 +362,14 @@ kbd {
   display: grid;
 }
 
+/* something new waits behind this row */
+.side-row > .dot {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  background: var(--red);
+}
+
 /* like the system, the sidebar's colour belongs to the active window only */
 .unfocused .filter-icon {
   color: var(--text-2) !important;

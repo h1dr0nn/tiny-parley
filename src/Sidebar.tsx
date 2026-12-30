@@ -127,6 +127,7 @@ export function Entries() {
 
 export function Sidebar() {
   const { t, app, page, go, entries, filter, narrow } = useStore();
+  const update = useStore((s) => s.update.state === "found");
   const filters: { kind: Kind | null; label: string; icon: IconName; color: string }[] = [
     { kind: null, label: t.all, icon: "tray", color: "var(--blue)" },
     { kind: "meeting", label: t.meetings, icon: "people", color: "var(--orange)" },
@@ -156,6 +157,7 @@ export function Sidebar() {
         <button type="button" className="side-row" aria-haspopup="dialog" onClick={() => useStore.setState({ settings: "general" })}>
           <Icon name="gear" size={17} />
           {t.settings}
+          {update && <span className="dot" />}
         </button>
       </div>
     </aside>

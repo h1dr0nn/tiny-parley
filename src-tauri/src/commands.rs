@@ -17,7 +17,7 @@ use tauri::{AppHandle, Emitter, Manager};
 #[cfg(not(target_os = "android"))]
 use tauri_plugin_opener::OpenerExt;
 
-type Out<T> = Result<T, String>;
+pub type Out<T> = Result<T, String>;
 
 pub fn text(e: impl Into<anyhow::Error>) -> String {
     format!("{:#}", e.into())
@@ -266,7 +266,7 @@ pub fn export(st: tauri::State<State>, id: String, what: String, path: PathBuf) 
 
 /// A folder or a web page, in the program the system has for it.
 #[cfg(not(target_os = "android"))]
-fn open(app: &AppHandle, what: &str) -> Out<()> {
+pub fn open(app: &AppHandle, what: &str) -> Out<()> {
     if what.starts_with("https://") || what.contains("settings:") || what.contains("systempreferences:") {
         app.opener().open_url(what, None::<&str>).map_err(text)
     } else {
@@ -275,7 +275,7 @@ fn open(app: &AppHandle, what: &str) -> Out<()> {
 }
 
 #[cfg(target_os = "android")]
-fn open(_: &AppHandle, what: &str) -> Out<()> {
+pub fn open(_: &AppHandle, what: &str) -> Out<()> {
     engine::android::call("web", &[what]).map(drop).map_err(text)
 }
 
@@ -346,10 +346,10 @@ pub fn test_model(st: tauri::State<State>) -> Out<()> {
 }
 
 #[derive(Clone, Serialize)]
-struct Progress {
-    which: &'static str,
-    have: u64,
-    size: u64,
+pub struct Progress {
+    pub which: &'static str,
+    pub have: u64,
+    pub size: u64,
 }
 
 /// Returns once the model is ready to use.

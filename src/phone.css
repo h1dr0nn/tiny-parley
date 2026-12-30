@@ -749,3 +749,13 @@
     background: var(--fill);
   }
 }
+
+[data-os="android"] .settings nav .side-row {
+  position: relative;
+}
+
+[data-os="android"] .settings nav .side-row > .dot {
+  position: absolute;
+  top: 8px;
+  left: calc(50% + 14px);
+}

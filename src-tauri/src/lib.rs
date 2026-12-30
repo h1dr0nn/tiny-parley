@@ -4,6 +4,7 @@ mod commands;
 #[cfg(target_os = "android")]
 mod phone;
 mod settings;
+mod update;
 
 use engine::{
     download,
@@ -95,6 +96,10 @@ pub struct State {
     settings_path: PathBuf,
     models: PathBuf,
     downloads: [Download; 3],
+    /// A newer version of the app, once one was found, and where it is downloaded to.
+    update: Mutex<Option<engine::update::Release>>,
+    updates: PathBuf,
+    updating: Download,
     /// The user confirmed closing while recording.
     quitting: AtomicBool,
 }
@@ -213,6 +218,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         settings_path,
         models,
         downloads: Default::default(),
+        update: Mutex::new(None),
+        updates: data.join("updates"),
+        updating: Download::default(),
         quitting: AtomicBool::new(false),
     });
     let _ = state.set(handle.clone());
@@ -323,6 +331,12 @@ pub fn run() {
             commands::remove_model,
             commands::open_link,
             commands::quit,
+            update::check_update,
+            update::open_update,
+            #[cfg(not(target_os = "android"))]
+            update::install_update,
+            #[cfg(not(target_os = "android"))]
+            update::cancel_update,
             #[cfg(target_os = "android")]
             phone::send,
             #[cfg(target_os = "android")]

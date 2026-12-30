@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a new minor version can change how things work.
 
-## 0.2.0 - 2026-12-31
+## 0.3.0 - 2026-12-31
 
 The first public version. Tiny Parley records conversations, marks who said what, translates them live and writes the summary, on your own device.
 
@@ -26,6 +26,7 @@ The first public version. Tiny Parley records conversations, marks who said what
 
 - Windows, macOS and Android
 - Models are downloaded on the first start, with resume and checksums
+- Updates from within the app; on Android it opens the download page
 - Light and dark, English and Vietnamese, adjustable text size
 
 ### Known limits

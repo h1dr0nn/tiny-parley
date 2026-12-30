@@ -13,6 +13,7 @@ pub mod recorder;
 pub mod store;
 pub mod summary;
 pub mod translate;
+pub mod update;
 
 /// Rate of all audio the models hear.
 pub const SR: usize = 16_000;

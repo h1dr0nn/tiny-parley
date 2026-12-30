@@ -2,12 +2,12 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { type ReactNode, useEffect, useState } from "react";
 import { type Lang, type Provider, type Settings as Saved, type Theme, api, isPhone } from "./api";
 import { Download, modelNames, summaryModels } from "./Download";
-import { explain } from "./i18n";
+import { bytes, explain } from "./i18n";
 import { Icon, type IconName } from "./icons";
 import { modelName, writesText } from "./models";
 import { Licenses } from "./phone";
 import { type SettingsTab, useStore } from "./store";
-import { Button, Group, IconButton, LinkRow, Modal, Row, Segmented, Select, Spinner, Switch, TextArea, TextField } from "./ui";
+import { Button, Group, IconButton, LinkRow, Modal, Progress, Row, Segmented, Select, Spinner, Switch, TextArea, TextField } from "./ui";
 
 function useDraft(value: string, save: (v: string) => void): [string, (v: string) => void, () => void] {
   const [text, setText] = useState(value);
@@ -185,6 +185,43 @@ const tabs: { tab: SettingsTab; icon: IconName; color: string }[] = [
   { tab: "about", icon: "waves", color: "var(--red)" },
 ];
 
+function Updates({ version }: { version: string }) {
+  const { t, app, save, run, update: u, checkUpdate, installUpdate } = useStore();
+  if (!app) return null;
+  const loading = u.state === "found" && u.have != null;
+  const status = u.state === "found" ? t.updateFound(u.found.version) : u.state === "none" ? t.upToDate : u.state === "checking" ? t.checking : u.state === "failed" ? u.why : `${t.version} ${version}`;
+  return (
+    <Group title={t.updates}>
+      <Row label={t.autoUpdates} hint={t.autoUpdatesHint}>
+        <Switch label={t.autoUpdates} on={!app.settings.manualUpdates} onChange={(on) => void save({ manualUpdates: !on })} />
+      </Row>
+      {loading ? (
+        <Row stacked label={
+          <span className="split">
+            <span>{u.have === u.found.size ? t.installing : t.updateLoading(u.found.version)}</span>
+            <span className="num dim">{bytes(u.have ?? 0, app.lang)} / {bytes(u.found.size, app.lang)}</span>
+          </span>
+        }>
+          <div className="download">
+            <Progress value={u.have === u.found.size ? null : (u.have ?? 0) / u.found.size} />
+            <Button disabled={u.have === u.found.size} onClick={() => void api.cancelUpdate()}>{t.cancel}</Button>
+          </div>
+        </Row>
+      ) : (
+        <Row label={status}>
+          {u.state === "checking" && <Spinner />}
+          {u.state === "found" && !isPhone && <Button onClick={() => void run(api.openUpdate())}>{t.whatsNew}</Button>}
+          {u.state === "found" ? (
+            <Button kind="primary" onClick={() => (isPhone ? void run(api.openUpdate()) : void installUpdate())}>{isPhone ? t.download : t.updateNow}</Button>
+          ) : (
+            u.state !== "checking" && <Button onClick={() => void checkUpdate()}>{t.checkNow}</Button>
+          )}
+        </Row>
+      )}
+    </Group>
+  );
+}
+
 function About({ version }: { version: string }) {
   const { t, run } = useStore();
   const web = (link: string) => () => void run(api.openLink(link));
@@ -204,6 +241,7 @@ function About({ version }: { version: string }) {
           <small>{t.credit}</small>
         </div>
       </div>
+      <Updates version={version} />
       <Group title={t.onDevice} hint={t.onDeviceHint}>
         {parts.map(([label, value]) => <Row key={label} label={label}><span className="value">{value}</span></Row>)}
       </Group>
@@ -217,7 +255,7 @@ function About({ version }: { version: string }) {
 }
 
 export function Settings() {
-  const { t, app, settings: tab } = useStore();
+  const { t, app, settings: tab, update } = useStore();
   const names: Record<SettingsTab, string> = { general: t.general, models: t.models, about: t.about };
   const go = (settings: SettingsTab | null) => useStore.setState({ settings });
   if (!app || !tab) return null;
@@ -235,6 +273,7 @@ export function Settings() {
           <button key={x.tab} type="button" className="side-row" aria-current={x.tab === tab || undefined} onClick={() => go(x.tab)}>
             <span className="filter-icon" style={{ color: x.color }}><Icon name={x.icon} size={17} /></span>
             {names[x.tab]}
+            {x.tab === "about" && update.state === "found" && <span className="dot" />}
           </button>
         ))}
       </nav>

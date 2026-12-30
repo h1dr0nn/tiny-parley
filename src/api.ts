@@ -82,6 +82,8 @@ export interface Settings {
   summaryLang: Lang | null;
   instructions: string;
   terms: string[];
+  /** Does not look for a newer version by itself. */
+  manualUpdates: boolean;
   /** The first-run pages were seen. */
   welcomed: boolean;
 }
@@ -108,6 +110,12 @@ export interface AppState {
   keys: Provider[];
   canSummarize: boolean;
   active: string[];
+}
+
+/** A newer version of the app. */
+export interface Found {
+  version: string;
+  size: number;
 }
 
 export interface Device {
@@ -186,6 +194,12 @@ export const api = {
   clipboard: () => invoke<string>("clipboard"),
   openLink: (link: string) => invoke<void>("open_link", { link }),
   quit: () => invoke<void>("quit"),
+  /** Null when this is the newest version. */
+  checkUpdate: () => invoke<Found | null>("check_update"),
+  openUpdate: () => invoke<void>("open_update"),
+  /** Ends the app when it worked. */
+  installUpdate: () => invoke<void>("install_update"),
+  cancelUpdate: () => invoke<void>("cancel_update"),
   /** Phone only. Resolves to false when the user went back. */
   send: (id: string, what: "transcript" | "summary" | "audio", name: string, share: boolean) => invoke<boolean>("send", { id, what, name, share }),
   look: (theme: "light" | "dark", lang: Lang) => invoke<void>("look", { theme, lang }),

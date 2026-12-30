@@ -48,6 +48,11 @@ export function setZoom(to: number) {
 }
 const nextZoom = (d: number) => setZoom(zooms[Math.max(0, Math.min(zooms.length - 1, zooms.indexOf(zoom) + d))] ?? 1);
 
+const lookForUpdate = () => {
+  useStore.setState({ settings: "about" });
+  void useStore.getState().checkUpdate();
+};
+
 function sections(): Section[] {
   const s = useStore.getState();
   const { t, app, page, filter } = s;
@@ -116,7 +121,7 @@ function sections(): Section[] {
         { label: t.close, system: "CloseWindow", run: () => void w.close() },
       ],
     },
-    { label: t.menuHelp, items: [{ label: t.about, run: settings("about") }, { label: t.licenses, run: () => void s.run(api.openLink("licenses")) }] },
+    { label: t.menuHelp, items: [{ label: t.about, run: settings("about") }, { label: t.checkUpdates, run: lookForUpdate }, { label: t.licenses, run: () => void s.run(api.openLink("licenses")) }] },
   ];
 }
 
@@ -172,6 +177,7 @@ export function useMenuBar() {
         text: "Tiny Parley",
         items: await Promise.all([
           MenuItem.new({ text: t.about, action: () => useStore.setState({ settings: "about" }) }),
+          MenuItem.new({ text: t.checkUpdates, action: lookForUpdate }),
           PredefinedMenuItem.new({ item: "Separator" }),
           PredefinedMenuItem.new({ item: "Hide" }),
           PredefinedMenuItem.new({ item: "HideOthers" }),

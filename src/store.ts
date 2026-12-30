@@ -4,6 +4,7 @@ import {
   type AppState,
   type EngineEvent,
   type Entry,
+  type Found,
   type Kind,
   type Lang,
   type ModelName,
@@ -34,6 +35,9 @@ export type Page = { name: "list" } | { name: "new" } | { name: "recording"; id:
 export const home: Page = { name: isPhone ? "list" : "new" };
 export type SettingsTab = "general" | "models" | "about";
 
+/** Where looking for a newer version of the app stands. `have`: bytes downloaded. */
+export type Update = { state: "idle" | "checking" | "none" } | { state: "failed"; why: string } | { state: "found"; found: Found; have?: number };
+
 export interface Ask {
   title: string;
   text: string;
@@ -56,6 +60,7 @@ interface Store {
   /** Text of summaries being written. */
   drafts: Record<string, string>;
   downloads: Partial<Record<ModelName, number>>;
+  update: Update;
   notice: { text: string; bad: boolean } | null;
   ask: Ask | null;
   /** The settings window, when it is open. */
@@ -77,6 +82,8 @@ interface Store {
   run: (p: Promise<unknown>) => Promise<boolean>;
   tell: (text: string, bad?: boolean) => void;
   download: (m: ModelName) => Promise<void>;
+  checkUpdate: () => Promise<void>;
+  installUpdate: () => Promise<void>;
 }
 
 let noticeTimer = 0;
@@ -92,6 +99,7 @@ export const useStore = create<Store>((set, get) => ({
   live: {},
   drafts: {},
   downloads: {},
+  update: { state: "idle" },
   notice: null,
   ask: null,
   settings: null,
@@ -101,8 +109,11 @@ export const useStore = create<Store>((set, get) => ({
 
   init: async () => {
     await listen<{ id: string; event: EngineEvent }>("engine", (m) => handle(m.payload.id, m.payload.event));
-    await listen<{ which: ModelName; have: number }>("download", ({ payload: p }) =>
-      set((s) => ({ downloads: { ...s.downloads, [p.which]: p.have } })),
+    await listen<{ which: ModelName | "app"; have: number }>("download", ({ payload: p }) =>
+      set((s) => {
+        if (p.which !== "app") return { downloads: { ...s.downloads, [p.which]: p.have } };
+        return s.update.state === "found" ? { update: { ...s.update, have: p.have } } : {};
+      }),
     );
     await listen("closing", () => {
       const { t } = get();
@@ -111,6 +122,11 @@ export const useStore = create<Store>((set, get) => ({
       });
     });
     await get().refresh();
+    const look = () => {
+      if (!get().app?.settings.manualUpdates) void get().checkUpdate();
+    };
+    window.setTimeout(look, 10_000);
+    window.setInterval(look, 24 * 3600_000);
   },
 
   refresh: async () => {
@@ -189,6 +205,30 @@ export const useStore = create<Store>((set, get) => ({
     }
     set((s) => ({ downloads: { ...s.downloads, [m]: undefined } }));
     await get().refresh();
+  },
+
+  checkUpdate: async () => {
+    const u = get().update;
+    if (u.state === "checking" || (u.state === "found" && u.have != null)) return;
+    set({ update: { state: "checking" } });
+    try {
+      const found = await api.checkUpdate();
+      set({ update: found ? { state: "found", found } : { state: "none" } });
+    } catch (e) {
+      set({ update: { state: "failed", why: explain(e, get().t) } });
+    }
+  },
+
+  installUpdate: async () => {
+    const u = get().update;
+    if (u.state !== "found" || u.have != null) return;
+    set({ update: { ...u, have: 0 } });
+    try {
+      await api.installUpdate();
+    } catch (e) {
+      if (String(e) !== "cancelled") get().tell(explain(e, get().t), true);
+      set({ update: { state: "found", found: u.found } });
+    }
   },
 }));
 
