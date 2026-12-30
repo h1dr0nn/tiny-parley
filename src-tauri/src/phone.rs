@@ -58,7 +58,7 @@ pub fn allow(s: &Source) -> anyhow::Result<()> {
 
 /// Keeps the notification true: once nothing is being recorded any more, only processing is left.
 pub fn follow(app: &AppHandle, id: &str, e: &Event) {
-    if matches!(e, Event::Progress { step: "speakers" })
+    if matches!(e, Event::Progress { step: "text" })
         && let Some(st) = app.try_state::<State>()
         && st.engine.active().iter().all(|a| a == id)
     {

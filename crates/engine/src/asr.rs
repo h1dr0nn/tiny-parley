@@ -19,7 +19,8 @@ const PREROLL: usize = SR * 3 / 10;
 const END_SILENCE: usize = SR * 5 / 10;
 /// Pause that ends it whatever was said.
 const LONG_SILENCE: usize = SR * 13 / 10;
-/// After this much audio a short pause is enough.
+/// After this much audio a short pause is enough. If it is not the end of a sentence, the utterance ends at the last
+/// one there was, and what follows starts the next utterance.
 const SOFT_MAX: usize = SR * 16;
 const SOFT_SILENCE: usize = SR * 3 / 10;
 const HARD_MAX: usize = SR * 28;
@@ -112,6 +113,95 @@ impl AsrModels {
         let mut out = vec![];
         push_words(&mut out, t.flatten(), 0.0);
         out
+    }
+}
+
+/// A stretch of a recording in one language, in seconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stretch {
+    pub start: f32,
+    pub end: f32,
+    pub lang: Lang,
+}
+
+/// The stretches of a recording, from what was heard live: (start, end, language) of each utterance in order.
+pub fn stretches(heard: &[(f32, f32, Lang)], end: f32) -> Vec<Stretch> {
+    let mut out: Vec<Stretch> = vec![];
+    let mut before = 0.0;
+    for &(start, stop, lang) in heard {
+        match out.last_mut() {
+            Some(s) if s.lang == lang => {}
+            Some(s) => {
+                s.end = ((before + start) / 2.0).max(s.start);
+                let start = s.end;
+                out.push(Stretch { start, end, lang });
+            }
+            None => out.push(Stretch { start: 0.0, end, lang }),
+        }
+        before = stop.max(before);
+    }
+    out
+}
+
+impl AsrModels {
+    /// Reads a finished recording again. With all of the sound there the words come out better than they did live, and
+    /// nothing is lost where live utterances were cut. `guessed`: nobody said which language it was in.
+    /// None when `stop` says so.
+    pub fn reread(
+        &self,
+        audio: &[f32],
+        mut parts: Vec<Stretch>,
+        guessed: bool,
+        terms: &[String],
+        stop: &dyn Fn() -> bool,
+    ) -> Option<Vec<(Lang, Vec<Word>)>> {
+        let cut = |s: &Stretch| {
+            let at = |t: f32| ((t * SR as f32) as usize).min(audio.len());
+            &audio[at(s.start)..at(s.end)]
+        };
+        if guessed && parts.len() > 1 {
+            // a few unclear words are easily taken for the other language
+            for i in 0..parts.len() {
+                let s = parts[i];
+                if s.end - s.start < 6.0 && !self.detect(cut(&s)).is_some_and(|(l, p)| l == s.lang && p > 0.8) {
+                    parts[i].lang = parts[if i > 0 { i - 1 } else { 1 }].lang;
+                }
+            }
+            parts = stretches(&parts.iter().map(|s| (s.start, s.end, s.lang)).collect::<Vec<_>>(), parts.last()?.end);
+        }
+        let phrases: Vec<&str> = terms.iter().map(String::as_str).collect();
+        let mut out: Vec<(Lang, Vec<Word>)> = vec![];
+        for s in parts {
+            let Ok(mut t) = Transcription::new(self.models(s.lang), s.lang.code(), tinyasr::DEFAULT_BEAM) else { continue };
+            t.set_context_phrases(&phrases, 0.0);
+            let mut open: Vec<Word> = vec![];
+            let mut take = |piece: Vec<tinyasr::Word>| {
+                let mut w = vec![];
+                push_words(&mut w, piece, s.start);
+                if let (Some(a), Some(b)) = (open.last(), w.first()) {
+                    let (pause, long) = (b.start - a.end, w.last().unwrap().end - open[0].start);
+                    let ended = a.text.ends_with(['.', '?', '!']);
+                    if ended && (pause > 0.5 || long > 16.0) || pause > 1.3 || long > 40.0 {
+                        out.push((s.lang, std::mem::take(&mut open)));
+                    }
+                }
+                open.extend(w);
+            };
+            // in portions: the recognizer lets go of what it has read
+            for c in cut(&s).chunks(SR * 20) {
+                if stop() {
+                    return None;
+                }
+                t.push(c);
+                t.by_ref().for_each(&mut take);
+            }
+            t.finish();
+            t.by_ref().for_each(&mut take);
+            if !open.is_empty() {
+                out.push((s.lang, open));
+            }
+        }
+        Some(out)
     }
 }
 
@@ -215,7 +305,7 @@ impl<'m> LiveTrack<'m> {
         tail.resize(CHUNK, 0.0);
         self.chunk(&tail, out);
         if let Some(o) = self.open.take() {
-            self.close(o, out);
+            self.close(o, false, out);
         }
     }
 
@@ -252,9 +342,11 @@ impl<'m> LiveTrack<'m> {
             o.silence += CHUNK;
         }
         let n = o.audio.len();
-        if (o.ended && o.silence >= END_SILENCE) || o.silence >= LONG_SILENCE || (n > SOFT_MAX && o.silence >= SOFT_SILENCE) || n > HARD_MAX {
+        let ended = o.silence >= LONG_SILENCE || o.ended && o.silence >= if n > SOFT_MAX { SOFT_SILENCE } else { END_SILENCE };
+        let long = n > HARD_MAX || n > SOFT_MAX && o.silence >= SOFT_SILENCE && [". ", "? ", "! "].iter().any(|e| o.shown.contains(e));
+        if ended || long {
             let o = self.open.take().unwrap();
-            self.close(o, out);
+            self.close(o, !ended, out);
             return;
         }
         if o.session.is_none() {
@@ -281,7 +373,8 @@ impl<'m> LiveTrack<'m> {
         }
     }
 
-    fn close(&mut self, mut o: Open<'m>, out: &mut Vec<AsrEvent>) {
+    /// `talking`: the speaker has not finished, so the last sentence is left for the next utterance.
+    fn close(&mut self, mut o: Open<'m>, talking: bool, out: &mut Vec<AsrEvent>) {
         let offset = o.start as f32 / SR as f32;
         let had_text = !o.shown.is_empty();
         let read = written(&o.shown);
@@ -313,6 +406,24 @@ impl<'m> LiveTrack<'m> {
             return;
         }
         self.last = Some(lang);
+        if talking && let Some(k) = last_end(&words) {
+            // right after the last word: the start of the next one is only roughly known
+            let end = words[k - 1].end + ((words[k].start - words[k - 1].end) / 2.0).clamp(0.0, 0.1);
+            let at = ((end * SR as f32) as usize).min(o.audio.len());
+            words.truncate(k);
+            let audio = o.audio.split_off(at);
+            self.open = Some(Open {
+                start: o.start + at,
+                fed: 0,
+                speech: audio.len().saturating_sub(o.silence),
+                audio,
+                silence: o.silence,
+                ended: false,
+                session: None,
+                committed: vec![],
+                shown: String::new(),
+            });
+        }
         let words: Vec<Word> =
             words.into_iter().map(|w| Word { start: w.start + offset, end: w.end + offset, ..w }).collect();
         out.push(AsrEvent::Final(Utterance {
@@ -323,6 +434,18 @@ impl<'m> LiveTrack<'m> {
             audio: o.audio,
         }));
     }
+}
+
+/// Where to end an utterance that has to end while someone is talking: the number of words before the last sentence,
+/// or before the longest pause when it is all one sentence.
+fn last_end(words: &[Word]) -> Option<usize> {
+    let inner = 1..words.len();
+    let gap = |k: &usize| words[*k].start - words[k - 1].end;
+    let sentence = |k: &usize| words[k - 1].text.ends_with(['.', '?', '!']) && words[k - 1].end > 2.0;
+    inner.clone().rev().find(sentence).or_else(|| {
+        let half = words.last()?.end / 2.0;
+        inner.filter(|k| words[*k].start > half).max_by(|a, b| gap(a).total_cmp(&gap(b)))
+    })
 }
 
 fn session<'m>(m: &'m AsrModels, l: Lang, terms: &[String], clock: Instant, low_cpu: bool) -> Option<Session<'m>> {
@@ -395,6 +518,24 @@ mod tests {
         assert_eq!(written("Đây là một trong những điểm du lịch"), Some(Lang::Vi));
         assert_eq!(written("Team mình deploy bản mới lên server rồi nhé"), Some(Lang::Vi));
         assert_eq!(written("OK anh"), None);
+    }
+
+    #[test]
+    fn a_recording_is_read_language_by_language() {
+        let s = |start, end, lang| Stretch { start, end, lang };
+        let heard = [(1.0, 3.0, Lang::Vi), (3.5, 6.0, Lang::Vi), (8.0, 9.0, Lang::En), (9.5, 11.0, Lang::Vi)];
+        assert_eq!(stretches(&heard, 12.0), [s(0.0, 7.0, Lang::Vi), s(7.0, 9.25, Lang::En), s(9.25, 12.0, Lang::Vi)]);
+        assert_eq!(stretches(&[], 12.0), []);
+    }
+
+    #[test]
+    fn long_speech_ends_after_a_sentence() {
+        let w = |t: &str, start: f32| Word { text: t.into(), start, end: start + 0.4 };
+        let two = [w("Xong", 0.0), w("rồi.", 2.0), w("Còn", 2.5), w("một", 3.0), w("việc.", 3.5)];
+        assert_eq!(last_end(&two), Some(2));
+        let one = [w("khoảng", 0.0), w("một", 0.5), w("trăm", 1.0), w("nghìn", 1.9), w("đồng", 2.4)];
+        assert_eq!(last_end(&one), Some(3));
+        assert_eq!(last_end(&one[..1]), None);
     }
 
     #[test]

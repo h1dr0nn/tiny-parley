@@ -260,6 +260,19 @@ pub fn split(words: Vec<Word>, turns: &[Turn]) -> Vec<(Option<usize>, Vec<Word>)
             _ => runs.push((s, vec![w])),
         }
     }
+    // The model is off by a word or two; people change at the end of a sentence or in a pause.
+    for i in 1..runs.len() {
+        let [a, b] = &mut runs[i - 1..=i] else { unreachable!() };
+        let at = a.1.len();
+        let all: Vec<Word> = a.1.iter().chain(&b.1).cloned().collect();
+        let fits = |k: &usize| all[k - 1].text.ends_with(['.', '?', '!']) || all[*k].start - all[k - 1].end > 0.3;
+        let near = (at.saturating_sub(3).max(1)..(at + 4).min(all.len())).filter(fits).min_by_key(|k| k.abs_diff(at));
+        if let Some(k) = near {
+            let mut all = all;
+            b.1 = all.split_off(k);
+            a.1 = all;
+        }
+    }
     let mut out: Vec<(Option<usize>, Vec<Word>)> = vec![];
     for r in runs {
         let short = r.1.len() < 2 || r.1.last().unwrap().end - r.1[0].start < 0.5;
@@ -299,6 +312,14 @@ mod tests {
     fn splits_where_the_speaker_changes() {
         let r = split(words(8), &[t(0.0, 3.9, 0), t(4.0, 8.0, 1)]);
         assert_eq!(r.iter().map(|r| (r.0, r.1.len())).collect::<Vec<_>>(), [(Some(0), 4), (Some(1), 4)]);
+    }
+
+    #[test]
+    fn the_change_moves_to_the_end_of_the_sentence() {
+        let mut w = words(8);
+        w[2].text = "xong.".into();
+        let r = split(w, &[t(0.0, 3.9, 0), t(4.0, 8.0, 1)]);
+        assert_eq!(r.iter().map(|r| r.1.len()).collect::<Vec<_>>(), [3, 5]);
     }
 
     #[test]

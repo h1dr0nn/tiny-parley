@@ -136,7 +136,7 @@ export type EngineEvent =
   | { type: "speakers"; speakers: Speaker[]; changed: [number, string | null][] }
   | { type: "lost"; track: number; reason: string }
   | { type: "restored"; track: number }
-  | { type: "progress"; step: "speakers" | "translation" | "audio" | "documents" }
+  | { type: "progress"; step: "text" | "speakers" | "translation" | "audio" | "documents" }
   | { type: "problem"; reason: string }
   | { type: "ready" }
   | { type: "failed"; reason: string }

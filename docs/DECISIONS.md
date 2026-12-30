@@ -1,6 +1,6 @@
 # Decisions
 
-**TinyASR for recognition.** Copied unmodified from commit `c2e03f2`. Small, fast on a CPU, with one Vietnamese model and one English/Russian/Ukrainian model. Word error rate on 40 FLEURS clips each: Vietnamese 9.1 %, English 8.6 %.
+**TinyASR for recognition.** Copied unmodified from commit `c2e03f2`. Small, fast on a CPU, with one Vietnamese model and one English/Russian/Ukrainian model. Word error rate on 40 FLEURS clips each, as recorded live with the language known: Vietnamese 6.8 %, English 7.1 %.
 
 **Language is decided twice.** The detector hears the audio; the text is checked as well. English with a Vietnamese accent often sounds Vietnamese to the detector, and the Vietnamese model then writes poor English. When its text has almost no Vietnamese marks, the utterance starts again with the English model. Found with a real recording of a bilingual host.
 
@@ -26,7 +26,7 @@
 
 **Deleting on Android is final.** The app's own files have no system trash, so the labels say delete.
 
-**The first start has two pages.** What the app does, then the models to download. The page can be left while they arrive, and only its buttons close it. Someone who downloads the summary model there has it chosen as the provider. Phones are offered the translation model only.
+**The first start has two pages.** What the app does, then the models to download. The page can be left while they arrive, and only its buttons close it. Someone who downloads the summary model there has it chosen as the provider. Phones are offered the same.
 
 **The default microphone and the computer's audio are switches** when a recording is set up. They are always there; only sources that were added can be removed.
 
@@ -37,3 +37,7 @@
 **Only scrolling up stops a recording from following the newest line.** Distance from the end does not: a long sentence arrives at once and is taller than any limit.
 
 **Nobody is taken to be the user.** The loudest voice in the microphone used to be called "Me", which was a guess and often wrong with several people in a room. Everyone is a numbered speaker until named.
+
+**A finished recording is read again.** Live recognition works on one utterance at a time and has to cut long speech. After a recording ends, each track goes through the recognizer once more in stretches of one language, with everything around each word there to hear. On real far-field recordings this brought back words lost at cuts and corrected product names. On clean read speech the difference is small. Sentences that stay the same keep their translation. If the second reading has far fewer words, the first is kept.
+
+**Long speech is cut after a sentence.** Someone who talks for more than 16 seconds without a real pause used to be cut wherever the limit fell. Now the utterance ends at its last full stop and the rest starts the next one. A change of speaker also moves to the nearest sentence end or pause, because the speaker model is off by a word or two.

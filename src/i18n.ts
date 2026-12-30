@@ -97,6 +97,7 @@ const vi = {
   listeningHint: "Lời nói sẽ hiện ở đây sau một hai giây.",
   lost: "Mất tín hiệu, đang kết nối lại",
   steps: {
+    text: "Đang nghe lại cho chính xác hơn",
     speakers: "Đang xác định người nói",
     translation: "Đang dịch phần còn lại",
     audio: "Đang nén file ghi âm",
@@ -343,6 +344,7 @@ const en: Text = {
   listeningHint: "Speech appears here after a second or two.",
   lost: "Signal lost, reconnecting",
   steps: {
+    text: "Listening again for accuracy",
     speakers: "Identifying speakers",
     translation: "Translating the rest",
     audio: "Compressing the audio",

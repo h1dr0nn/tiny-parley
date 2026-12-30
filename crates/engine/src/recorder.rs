@@ -9,7 +9,7 @@
 
 use crate::{
     SR,
-    asr::{AsrEvent, AsrModels, Lang, LangChoice, LiveTrack, Utterance},
+    asr::{AsrEvent, AsrModels, Lang, LangChoice, LiveTrack, Utterance, stretches},
     audio::{
         self, CaptureEvent, HI, Source,
         archive::{Wav, peaks, read_wav, to_m4a},
@@ -66,7 +66,8 @@ pub enum Event {
     Restored { track: usize },
     /// Something does not work, but recording goes on.
     Problem { reason: String },
-    /// The recording ended; these are the steps after it: "speakers", "translation", "audio", "documents".
+    /// The recording ended; these are the steps after it: "text", "speakers", "translation", "audio",
+    /// "documents".
     Progress { step: &'static str },
     /// Finished: read the recording again.
     Ready,
@@ -661,7 +662,7 @@ impl Engine {
                     m.problem = Some(format!("{e:#}"));
                 }
             });
-            emit(Event::Progress { step: "speakers" });
+            emit(Event::Progress { step: "text" });
             // everything spoken still has to get through the recognizers before the labeller stops
             drop(to_asr);
             for r in recognizers {
@@ -803,6 +804,13 @@ impl Engine {
             m.duration = r.duration() as f32 / HI as f32;
         }
 
+        emit(Event::Progress { step: "text" });
+        if let Err(e) = self.reread(&mut m, &dir) {
+            log::warn!("reading again: {e:#}");
+        }
+        if self.closing.load(Ordering::Relaxed) {
+            bail!("the app is closing");
+        }
         emit(Event::Progress { step: "speakers" });
         if let Err(e) = self.label(&mut m, &dir) {
             log::warn!("full diarization: {e:#}");
@@ -877,6 +885,44 @@ impl Engine {
         Ok(())
     }
 
+    /// Final words from a second look at each track. Speakers and translations of what did not change are kept.
+    fn reread(&self, m: &mut Meeting, dir: &Path) -> Result<()> {
+        let asr = self.asr()?;
+        let mut next_id = m.segments.iter().map(|s| s.id).max().unwrap_or(0) + 1;
+        for track in 0..m.sources.len() {
+            let mut heard: Vec<&Segment> = m.segments.iter().filter(|s| s.track == track).collect();
+            if heard.is_empty() {
+                continue;
+            }
+            heard.sort_by(|a, b| a.start.total_cmp(&b.start));
+            let audio = read_wav(&dir.join(format!("data/{track}.wav")))?;
+            let spans: Vec<_> = heard.iter().map(|s| (s.start, s.end, s.lang)).collect();
+            let parts = stretches(&spans, audio.len() as f32 / SR as f32);
+            let closing = || self.closing.load(Ordering::Relaxed);
+            let Some(read) = asr.reread(&audio, parts, m.lang.is_none(), &m.terms, &closing) else { return Ok(()) };
+            let count = |i: &mut dyn Iterator<Item = usize>| i.sum::<usize>();
+            let (was, now) = (count(&mut heard.iter().map(|s| s.words.len())), count(&mut read.iter().map(|r| r.1.len())));
+            if now * 10 < was * 6 {
+                log::warn!("track {track}: only {now} of {was} words the second time, keeping the first");
+                continue;
+            }
+            let mut new = vec![];
+            for (lang, words) in read {
+                let mut s = Segment::from_words(next_id, track, lang, None, words);
+                next_id += 1;
+                let shared = |o: &&&Segment| ((o.end.min(s.end) - o.start.max(s.start)) * 1000.0) as i32;
+                let old = heard.iter().filter(|o| shared(o) > 0).max_by_key(shared);
+                s.speaker = old.and_then(|o| o.speaker.clone());
+                s.translation = old.filter(|o| o.text == s.text).and_then(|o| o.translation.clone());
+                new.push(s);
+            }
+            m.segments.retain(|s| s.track != track);
+            m.segments.extend(new);
+        }
+        m.segments.sort_by(|a, b| a.start.total_cmp(&b.start));
+        Ok(())
+    }
+
     /// Final speakers from a full pass over each track.
     fn label(&self, m: &mut Meeting, dir: &Path) -> Result<()> {
         let mut d = Diarizer::open(&self.paths.models.join("speakrs"))?;
@@ -942,7 +988,10 @@ impl Engine {
             w.insert(id.into(), cancel.clone());
         }
         let (e, id) = (self.clone(), id.to_string());
+        let (holding, held) = bounded(1);
         std::thread::spawn(move || {
+            let _awake = crate::awake::Awake::hold();
+            let _ = holding.send(());
             (e.emit)(&id, Event::Writing { text: String::new() });
             let r = e.write_summary(&id, llm, &ask, &cancel);
             e.writing.lock().remove(&id);
@@ -953,6 +1002,8 @@ impl Engine {
             }
             (e.emit)(&id, Event::Summary { problem });
         });
+        // the recording that just ended lets go after this; Android would not let the app start working again
+        let _ = held.recv();
     }
 
     fn write_summary(&self, id: &str, mut llm: Llm, ask: &Ask, cancel: &AtomicBool) -> Result<()> {

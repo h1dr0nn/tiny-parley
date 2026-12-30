@@ -1,6 +1,7 @@
 //! Accuracy checks on labelled audio.
 //!   eval asr <models> <list.tsv> <vi|en> <count>
 //!   eval summary <llama> <gguf | claude:model> <vi|en> <transcript.txt>
+//!   eval long <models> <vi|en|auto> <file.wav>...   (what was said in file.txt, else the text is printed)
 //!   eval diar <models> <file.wav>...      (labels in file.txt: start end speaker)
 use engine::{SR, asr::*, diar::*};
 use std::{collections::HashMap, path::Path, time::Instant};
@@ -97,6 +98,29 @@ fn asr(m: &AsrModels, list: &str, lang: Lang, count: usize) {
         println!("{name}: WER {:.1}%  speed {:.0}x", 100.0 * e[k] as f64 / n as f64, secs / time[k]);
     }
     println!("{secs:.0}s audio, {utts} utterances, {wrong} in the wrong language");
+}
+
+/// Whole recordings, as they come out of the app: live, and read again afterwards. GAIN in dB is applied first.
+fn long(m: &AsrModels, choice: LangChoice, files: &[String]) {
+    let gain = 10f32.powf(std::env::var("GAIN").map_or(0.0, |g| g.parse().unwrap()) / 20.0);
+    for f in files {
+        let a: Vec<f32> = wav(f).iter().map(|x| (x * gain).clamp(-1.0, 1.0)).collect();
+        let live = live(m, choice, &a, false).0;
+        let text = live.iter().map(|u| join_words(&u.words)).collect::<Vec<_>>();
+        let heard: Vec<_> = live.iter().map(|u| (u.start, u.end, u.lang)).collect();
+        let again = m.reread(&a, stretches(&heard, a.len() as f32 / SR as f32), choice.is_none(), &[], &|| false).unwrap();
+        let file = again.iter().map(|(l, w)| format!("{} {}", if choice.is_none() { l.code() } else { "" }, join_words(w))).collect::<Vec<_>>().join("\n");
+        let name = f.rsplit('/').next().unwrap();
+        match std::fs::read_to_string(f.replace(".wav", ".txt")).or_else(|_| std::fs::read_to_string(f.split('_').next().unwrap().to_owned() + ".txt")) {
+            Ok(want) => {
+                let want = norm(&want);
+                let wer = |got: &str| 100.0 * edits(&want, &norm(got)) as f64 / want.len() as f64;
+                let cut = text.iter().filter(|t| !t.ends_with(['.', '?', '!'])).count();
+                println!("{name}: live {:.1}% ({} utterances, {cut} cut) | again {:.1}% ({})", wer(&text.join(" ")), text.len(), wer(&file), again.len());
+            }
+            _ => println!("== {name}\n-- live\n{}\n-- again\n{file}", text.join("\n")),
+        }
+    }
 }
 
 /// Diarization error rate on 10 ms frames without overlap handling subtleties, best greedy speaker mapping.
@@ -218,6 +242,7 @@ fn main() {
     let spk = models.join("speakrs");
     match a[1].as_str() {
         "asr" => asr(&m, &a[3], if a[4] == "vi" { Lang::Vi } else { Lang::En }, a[5].parse().unwrap()),
+        "long" => long(&m, match a[3].as_str() { "vi" => Some(Lang::Vi), "en" => Some(Lang::En), _ => None }, &a[4..]),
         "diar" => {
             for f in &a[3..] {
                 let audio = wav(f);
@@ -268,6 +293,6 @@ fn main() {
                 }
             }
         }
-        _ => panic!("asr | diar | both"),
+        _ => panic!("asr | long | diar | both"),
     }
 }
