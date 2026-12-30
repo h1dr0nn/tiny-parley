@@ -128,7 +128,7 @@ export function Transcript({ m, time, onSeek, live, tail }: { m: Opened; time?: 
               <span className="stamp num">{clock(b[0].start)}</span>
             )}
           </header>
-          {b.map((s) => <Line key={s.id} m={m} s={s} on={s.id === current} onSeek={onSeek} />)}
+          <div>{b.map((s) => <Line key={s.id} m={m} s={s} on={s.id === current} onSeek={onSeek} />)}</div>
         </section>
       ))}
       {partial.map(([track, p]) => (

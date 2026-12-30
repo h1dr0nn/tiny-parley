@@ -253,6 +253,7 @@ pub fn run() {
             commands::set_key,
             commands::list_models,
             commands::test_model,
+            commands::claude_login,
             commands::download_model,
             commands::cancel_download,
             commands::remove_model,

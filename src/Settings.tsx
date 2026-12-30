@@ -4,6 +4,7 @@ import { type Lang, type Provider, type Settings as Saved, type Theme, api } fro
 import { Download } from "./Download";
 import { explain } from "./i18n";
 import { Icon, type IconName } from "./icons";
+import { modelName, writesText } from "./models";
 import { type SettingsTab, useStore } from "./store";
 import { Button, Group, IconButton, Modal, Row, Segmented, Select, Spinner, Switch, TextArea, TextField } from "./ui";
 
@@ -47,12 +48,12 @@ function General({ s }: { s: Saved }) {
 
 const cloud: Provider[] = ["anthropic", "openai", "gemini"];
 
-function Ai({ s }: { s: Saved }) {
+function Models({ s }: { s: Saved }) {
   const { t, app, save, run, refresh } = useStore();
   const p = s.provider;
   const [key, setKey] = useState("");
   const [models, setModels] = useState<string[]>([]);
-  const [test, setTest] = useState<{ state: "idle" | "busy" | "ok" } | { state: "bad"; why: string }>({ state: "idle" });
+  const [test, setTest] = useState<{ state: "idle" | "busy" | "ok" | "signing" } | { state: "bad"; why: string }>({ state: "idle" });
   const [url, setUrl, doneUrl] = useDraft(s.baseUrl, (baseUrl) => void save({ baseUrl: baseUrl.trim() }));
   const [extra, setExtra, doneExtra] = useDraft(s.instructions, (instructions) => void save({ instructions }));
   const saved = !!p && !!app?.keys.includes(p);
@@ -86,9 +87,24 @@ function Ai({ s }: { s: Saved }) {
       setTest({ state: "bad", why: explain(e, t) });
     }
   };
+  const signIn = async () => {
+    setTest({ state: "signing" });
+    try {
+      await api.claudeLogin();
+      await tryIt();
+    } catch (e) {
+      setTest({ state: "bad", why: explain(e, t) });
+    }
+  };
+  const signedOut = test.state === "bad" && test.why === t.errors.login;
+  const model = p ? (s.models[p] ?? "") : "";
+  const offered = [...new Set([...(model ? [model] : []), ...models.filter(writesText)])];
   return (
     <>
-      <Group hint={hint}>
+      <Group title={t.forSpeech}><Row label="TinyASR" hint={t.builtIn} /></Group>
+      <Group title={t.forSpeakers}><Row label="pyannote community-1" hint={t.builtIn} /></Group>
+      <Group title={t.forTranslation}><Download which="translation" name="Hy-MT3 1.8B" hint={t.translationModelNeed} /></Group>
+      <Group title={t.forSummary} hint={hint}>
         <Row label={t.provider}>
           <Select label={t.provider} value={p ?? ""} placeholder={t.none} onChange={(v) => void save({ provider: (v || null) as Provider | null })}
             options={(["local", "anthropic", "openai", "gemini", "claudecode", "custom"] as Provider[]).map((v) => ({ value: v as string, label: names[v] }))} />
@@ -113,13 +129,13 @@ function Ai({ s }: { s: Saved }) {
         )}
         {p && p !== "local" && (
           <Row label={t.model}>
-            <Select label={t.model} value={s.models[p] ?? ""} placeholder={t.pickModel} onChange={(m) => void save({ models: { ...s.models, [p]: m } })}
-              options={models.map((m) => ({ value: m, label: m }))} />
+            <Select label={t.model} value={model} placeholder={t.pickModel} onChange={(m) => void save({ models: { ...s.models, [p]: m } })}
+              options={offered.map((m) => ({ value: m, label: modelName(m) }))} />
           </Row>
         )}
         {p && p !== "local" && app.canSummarize && (
-          <Row label={test.state === "bad" ? <span className="bad-text">{test.why}</span> : test.state === "ok" ? <span className="good-text">{t.works}</span> : test.state === "busy" ? t.testing : ""}>
-            {test.state === "busy" ? <Spinner /> : <Button onClick={() => void tryIt()}>{t.test}</Button>}
+          <Row label={test.state === "bad" ? <span className="bad-text">{test.why}</span> : test.state === "ok" ? <span className="good-text">{t.works}</span> : test.state === "busy" ? t.testing : test.state === "signing" ? t.signingIn : ""}>
+            {test.state === "busy" || test.state === "signing" ? <Spinner /> : signedOut ? <Button kind="primary" onClick={() => void signIn()}>{t.signIn}</Button> : <Button onClick={() => void tryIt()}>{t.test}</Button>}
           </Row>
         )}
         {p && p !== "local" && !app.canSummarize && test.state === "bad" && <Row label={<span className="bad-text">{test.why}</span>} />}
@@ -140,21 +156,19 @@ function Ai({ s }: { s: Saved }) {
 
 const tabs: { tab: SettingsTab; icon: IconName; color: string }[] = [
   { tab: "general", icon: "gear", color: "var(--text-2)" },
-  { tab: "ai", icon: "chip", color: "var(--blue)" },
-  { tab: "translation", icon: "translate", color: "var(--green)" },
+  { tab: "models", icon: "chip", color: "var(--blue)" },
   { tab: "about", icon: "waves", color: "var(--red)" },
 ];
 
 export function Settings() {
   const { t, app, settings: tab } = useStore();
-  const names: Record<SettingsTab, string> = { general: t.general, ai: t.ai, translation: t.models, about: t.about };
+  const names: Record<SettingsTab, string> = { general: t.general, models: t.models, about: t.about };
   const go = (settings: SettingsTab | null) => useStore.setState({ settings });
   if (!app || !tab) return null;
   const s = app.settings;
   const pages: Record<SettingsTab, ReactNode> = {
     general: <General s={s} />,
-    ai: <Ai s={s} />,
-    translation: <Group><Download which="translation" name="Hy-MT3 1.8B" hint={t.translationModelNeed} /></Group>,
+    models: <Models s={s} />,
     about: (
       <div className="about">
         <img src="/icon.png" width={96} height={96} alt="" />

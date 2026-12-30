@@ -525,6 +525,7 @@ kbd {
 }
 
 .scroll {
+  container-type: inline-size;
   height: 100%;
   overflow-y: auto;
   padding: var(--bar-h) 0 104px;
@@ -1840,6 +1841,49 @@ button.stamp:hover {
 
 .notice button:hover {
   background: var(--fill);
+}
+
+/* room to spare: names move into a column of their own and the text gets the rest */
+@container (min-width: 1040px) {
+  .page:has(.transcript) {
+    max-width: 1080px;
+  }
+
+  .page:has(.two) {
+    max-width: 1440px;
+  }
+
+  .transcript section {
+    display: grid;
+    grid-template-columns: 148px minmax(0, 1fr);
+    margin-bottom: 26px;
+  }
+
+  .transcript section > .line {
+    grid-column: 2;
+  }
+
+  .transcript header {
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px 16px 0 10px;
+  }
+
+  .who {
+    overflow-wrap: anywhere;
+  }
+
+  .two .line {
+    gap: 48px;
+  }
+
+  .two .line p:first-child {
+    font-size: 18px;
+  }
+
+  .line .tr {
+    font-size: 15px;
+  }
 }
 
 @media (max-width: 980px) {
