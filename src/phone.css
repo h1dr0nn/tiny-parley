@@ -303,11 +303,6 @@
 }
 
 /* sources and language share one row */
-[data-os="android"] .quick {
-  /* the free space for the toolbar is already part of the scrolling area */
-  top: 8px;
-}
-
 [data-os="android"] :is(.quick > .grow, .quick-btn > .icon:last-child) {
   display: none;
 }
