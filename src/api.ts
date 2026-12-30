@@ -80,6 +80,8 @@ export interface Settings {
   summaryLang: Lang | null;
   instructions: string;
   terms: string[];
+  /** The first-run pages were seen. */
+  welcomed: boolean;
 }
 
 export interface ModelState {

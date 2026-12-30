@@ -25,3 +25,9 @@
 **The Android package leaves out the Core ML models.** On a Mac they are in the same folder; `tauri.android.conf.json` names the files a phone can use.
 
 **Deleting on Android is final.** The app's own files have no system trash, so the labels say delete.
+
+**The first start has two pages.** What the app does, then the models to download. The page can be left while they arrive, and only its buttons close it. Someone who downloads the summary model there has it chosen as the provider. Phones are offered the translation model only.
+
+**The default microphone and the computer's audio are switches** when a recording is set up. They are always there; only sources that were added can be removed.
+
+**The app icon is one Icon Composer document**, `design/AppIcon.icon`, with a light and a dark version. `scripts/icons.py` draws the other sizes from the same shapes.

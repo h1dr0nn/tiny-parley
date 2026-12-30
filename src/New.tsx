@@ -5,7 +5,7 @@ import { Download } from "./Download";
 import type { IconName } from "./icons";
 import type { Text } from "./i18n";
 import { useStore } from "./store";
-import { Group, IconButton, type Item, MenuButton, Row, Segmented, Select, Spinner, TextField } from "./ui";
+import { Group, IconButton, type Item, MenuButton, Row, Segmented, Select, Spinner, Switch, TextField } from "./ui";
 import { Icon } from "./icons";
 
 export const same = (a: Source, b: Source) =>
@@ -13,10 +13,13 @@ export const same = (a: Source, b: Source) =>
   (a.type !== "mic" || a.device === (b as typeof a).device) &&
   (a.type !== "app" || a.pid === (b as typeof a).pid);
 
+/** Always listed and only turned on or off. Everything else is added and removed. */
+const usual: Source[] = [{ type: "mic", device: null }, { type: "system" }];
+
 /** The last choice, kept while the app is open. */
 let last: { kind: Kind; sources: Source[]; lang: Lang | "auto"; target: Lang | "auto" } = {
   kind: "meeting",
-  sources: isPhone ? [{ type: "mic", device: null }] : [{ type: "mic", device: null }, { type: "system" }],
+  sources: isPhone ? usual.slice(0, 1) : usual,
   lang: "auto",
   target: "auto",
 };
@@ -79,10 +82,13 @@ export function New() {
       s,
     ]);
   const has = (s: Source) => sources.some((x) => same(x, s));
-  const items = (): Item[] => {
-    const { mics, computer } = sourceItems(t, app.perApp, found, has, add);
-    return [...mics, "line", ...computer];
-  };
+  const drop = (s: Source) => setSources((now) => now.filter((x) => !same(x, s)));
+  const added = sources.filter((s) => !usual.some((u) => same(u, s)));
+  const toggle = (s: Source): Item => ({ label: sourceName(s, t, found.mics), checked: has(s), onClick: () => (has(s) ? drop(s) : add(s)) });
+  const more: Item[] = [
+    ...(found.mics.length ? [{ heading: t.microphones }, ...found.mics.map((m) => toggle({ type: "mic", device: m.id }))] : []),
+    ...(app.perApp && found.apps.length ? [{ heading: t.apps }, ...found.apps.map((a) => toggle({ type: "app", pid: a.pid, name: a.name }))] : []),
+  ];
   const hint = { mic: t.micHint, system: t.systemHint, app: t.appHint, file: "" };
   const missing = kind === "translate" && !app.translation.ready;
 
@@ -124,17 +130,24 @@ export function New() {
           )}
 
           <Group title={t.sources}>
-            {sources.map((s) => (
-              <Row key={JSON.stringify(s)} icon={sourceIcon[s.type]} label={sourceName(s, t, found.mics)} hint={hint[s.type]}>
-                <IconButton icon="minus" label={t.remove} onClick={() => setSources(sources.filter((x) => x !== s))} />
+            {usual.map((s) => (
+              <Row key={s.type} icon={sourceIcon[s.type]} label={sourceName(s, t)} hint={hint[s.type]}>
+                <Switch label={sourceName(s, t)} on={has(s)} onChange={(on) => (on ? add(s) : drop(s))} />
               </Row>
             ))}
-            <div className="row add">
-              <MenuButton checks label={t.addSource} items={items} onOpen={found.look} className="btn link">
-                <Icon name="plus" size={15} />
-                {t.addSource}
-              </MenuButton>
-            </div>
+            {added.map((s) => (
+              <Row key={JSON.stringify(s)} icon={sourceIcon[s.type]} label={sourceName(s, t, found.mics)} hint={hint[s.type]}>
+                <IconButton icon="minus" label={t.remove} onClick={() => drop(s)} />
+              </Row>
+            ))}
+            {more.length > 0 && (
+              <div className="row add">
+                <MenuButton checks label={t.addSource} items={() => more} onOpen={found.look} className="btn link">
+                  <Icon name="plus" size={15} />
+                  {t.addSource}
+                </MenuButton>
+              </div>
+            )}
           </Group>
 
           <Group title={t.details}>

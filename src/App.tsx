@@ -10,6 +10,7 @@ import { Settings } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { useStore } from "./store";
 import { Alert, Notice } from "./ui";
+import { Welcome } from "./Welcome";
 
 export function App() {
   const app = useStore((s) => s.app);
@@ -77,6 +78,7 @@ export function App() {
           {page.name === "recording" && <Recording key={page.id} id={page.id} />}
         </main>
         <Settings />
+        <Welcome />
         <Notice />
         <Alert />
       </div>
@@ -92,6 +94,7 @@ export function App() {
       <Corner />
       <WindowButtons />
       <Settings />
+      <Welcome />
       <Notice />
       <Alert />
     </div>

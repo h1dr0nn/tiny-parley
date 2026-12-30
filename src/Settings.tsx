@@ -106,8 +106,10 @@ function Models({ s }: { s: Saved }) {
   const offered = [...new Set([...(model ? [model] : []), ...models.filter(writesText)])];
   return (
     <>
-      <Group title={t.forSpeech}><Row label="TinyASR" hint={t.builtIn} /></Group>
-      <Group title={t.forSpeakers}><Row label="pyannote community-1" hint={t.builtIn} /></Group>
+      <div className="beside">
+        <Group title={t.forSpeech}><Row label="TinyASR" hint={t.builtIn} /></Group>
+        <Group title={t.forSpeakers}><Row label="pyannote community-1" hint={t.builtIn} /></Group>
+      </div>
       <Group title={t.forTranslation}><Download which="translation" name="Hy-MT3 1.8B" hint={t.translationModelNeed} /></Group>
       <Group title={t.forSummary} hint={hint}>
         <Row label={t.provider}>

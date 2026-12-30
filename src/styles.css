@@ -844,7 +844,7 @@ html:not(.unfocused) .entry[aria-current] + .entry-more .icon-btn {
 .quick {
   position: sticky;
   z-index: 4;
-  top: calc(var(--bar-h) + 8px);
+  top: 8px;
   display: flex;
   gap: 8px;
   margin: 0 0 14px;
@@ -1072,6 +1072,12 @@ main:has(.form) {
 
 .group {
   margin-bottom: 20px;
+}
+
+.beside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  column-gap: 14px;
 }
 
 .group h3 {
@@ -1832,6 +1838,82 @@ button.stamp:hover {
   font-weight: 650;
   letter-spacing: -0.02em;
   color: var(--text);
+}
+
+/* First start */
+
+.welcome {
+  width: min(520px, calc(100vw - 48px));
+  height: min(540px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+}
+
+.welcome-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 40px 44px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: fade 0.2s;
+}
+
+.welcome h2 {
+  margin: 14px 0 26px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+
+.welcome h2 + p {
+  margin-top: -14px;
+}
+
+.welcome ul {
+  display: grid;
+  gap: 18px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.welcome li {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 14px;
+  align-items: center;
+}
+
+.welcome li p,
+.welcome-page > p {
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.welcome-page > .group {
+  width: 100%;
+  margin-top: 24px;
+  text-align: left;
+}
+
+.welcome-page > .welcome-note {
+  min-height: 1.45em;
+  margin-top: 12px;
+}
+
+.welcome footer {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 44px 30px;
+}
+
+.welcome footer .btn {
+  min-width: 150px;
 }
 
 /* Messages */

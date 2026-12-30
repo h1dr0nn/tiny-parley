@@ -35,6 +35,8 @@ pub struct Settings {
     /// Extra instructions sent with every summary.
     pub instructions: String,
     pub terms: Vec<String>,
+    /// The first-run pages were seen.
+    pub welcomed: bool,
 }
 
 impl Settings {
