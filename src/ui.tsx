@@ -372,11 +372,11 @@ export function ContextMenu(p: { at: { x: number; y: number }; items: Item[]; on
 }
 
 /** Pop-up button: shows the current choice, opens the list of choices. */
-export function Select<T extends string>(p: { value: T; options: { value: T; label: string; hint?: string }[]; onChange: (v: T) => void; label: string; placeholder?: string; onOpen?: () => void }) {
+export function Select<T extends string>(p: { value: T; options: { value: T; label: string; hint?: string; disabled?: boolean }[]; onChange: (v: T) => void; label: string; placeholder?: string; onOpen?: () => void }) {
   const now = p.options.find((o) => o.value === p.value);
   return (
     <MenuButton checks label={p.label} align="end" className="select" onOpen={p.onOpen}
-      items={() => p.options.map((o) => ({ label: o.label, hint: o.hint, checked: o.value === p.value, onClick: () => p.onChange(o.value) }))}>
+      items={() => p.options.map((o) => ({ label: o.label, hint: o.hint, disabled: o.disabled, checked: o.value === p.value, onClick: () => p.onChange(o.value) }))}>
       <span className={cx("grow", !now && !p.value && "placeholder")}>{now?.label ?? (p.value || p.placeholder)}</span>
       <Icon name="chevrons" size={14} />
     </MenuButton>

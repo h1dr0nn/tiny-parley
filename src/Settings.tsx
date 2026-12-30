@@ -128,10 +128,10 @@ function Models({ s }: { s: Saved }) {
           <Select label={t.provider} value={p ?? ""} placeholder={t.none} onChange={(v) => void save({ provider: (v || null) as Provider | null })}
             options={providers.map((v) => ({ value: v as string, label: names[v] }))} />
         </Row>
-        {p === "local" && summaryModels.length > 1 && summaryModels.every((m) => app[m].ready) && (
+        {p === "local" && summaryModels.length > 1 && summaryModels.some((m) => app[m].ready) && (
           <Row label={t.model}>
             <Select label={t.model} value={app.localModel} onChange={(m) => void save({ models: { ...s.models, local: m } }).then(refresh)}
-              options={summaryModels.map((m) => ({ value: m, label: modelNames[m] }))} />
+              options={summaryModels.map((m) => ({ value: m, label: modelNames[m], ...(!app[m].ready && { hint: t.notDownloaded, disabled: true }) }))} />
           </Row>
         )}
         {p === "local" && summaryModels.map((m) => <Download key={m} which={m} />)}
