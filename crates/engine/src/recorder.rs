@@ -1,0 +1,992 @@
+//! One recording from start to finished documents.
+//!
+//! ```text
+//! capture threads → mixer thread → recognizer thread per track → labeller thread → translator thread
+//!                        ↓                                            ↑
+//!                    WAV files  →  full diarization thread (GPU only) ┘
+//! ```
+//! Several recordings can run at once; each has its own threads and shares the loaded models.
+
+use crate::{
+    SR,
+    asr::{AsrEvent, AsrModels, Lang, LangChoice, LiveTrack, Utterance},
+    audio::{
+        self, CaptureEvent, HI, Source,
+        archive::{Wav, peaks, read_wav, to_m4a},
+        mixer::{Decimator, Mixer},
+    },
+    diar::{Diarizer, OnlineSpeakers, rename, split},
+    export, llama,
+    llm::{LOCAL_CONTEXT, Llm, Provider},
+    store::{Journal, Kind, Meeting, Segment, Speaker, Status, Store},
+    summary,
+    translate::Translator,
+};
+use anyhow::{Context, Result, anyhow, bail};
+use crossbeam_channel::{Receiver, RecvTimeoutError, bounded, unbounded};
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, AtomicU32, Ordering},
+    },
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Start {
+    pub kind: Kind,
+    pub title: String,
+    pub lang: LangChoice,
+    pub sources: Vec<Source>,
+    #[serde(default)]
+    pub terms: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Event {
+    /// Loudness per track and recorded time, about 12 times a second.
+    Level { levels: Vec<f32>, elapsed: f32, paused: bool },
+    /// Words still changing; empty text clears the line.
+    Partial { track: usize, start: f32, lang: Lang, text: String },
+    PartialTranslation { track: usize, text: String },
+    Segment { segment: Segment },
+    Translation { id: u32, text: String },
+    /// Speakers of segments already shown were corrected.
+    Speakers { speakers: Vec<Speaker>, changed: Vec<(u32, Option<String>)> },
+    Lost { track: usize, reason: String },
+    Restored { track: usize },
+    /// The recording ended; these are the steps after it: "speakers", "translation", "audio", "documents".
+    Progress { step: &'static str },
+    /// Finished: read the recording again.
+    Ready,
+    Failed { reason: String },
+    /// The summary is being written: all of its text so far.
+    Writing { text: String },
+    /// The summary is done (read the recording again), or was not made and why.
+    Summary { problem: Option<String> },
+}
+
+pub type Emit = Arc<dyn Fn(&str, Event) + Send + Sync>;
+
+#[derive(Clone)]
+pub struct Paths {
+    /// Speech and speaker models.
+    pub models: PathBuf,
+    pub llama: PathBuf,
+    /// The downloaded translation model.
+    pub translation_model: PathBuf,
+    /// The downloaded model for summaries.
+    pub summary_model: PathBuf,
+}
+
+/// How to write a summary.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Ask {
+    /// Empty for the usual one of the recording's kind.
+    #[serde(default)]
+    pub template: String,
+    /// None: the main language of the recording.
+    pub lang: Option<Lang>,
+    #[serde(default)]
+    pub extra: String,
+}
+
+pub struct Engine {
+    pub store: Store,
+    paths: Paths,
+    asr: Mutex<Option<Arc<AsrModels>>>,
+    translator: Mutex<Weak<Translator>>,
+    emit: Emit,
+    /// Language of default names and documents.
+    pub ui: Mutex<Lang>,
+    live: Mutex<Vec<Arc<Live>>>,
+    /// Finishing uses a lot of memory: one recording at a time.
+    finishing: Mutex<()>,
+    local: Mutex<()>,
+    /// Summaries being written, with their cancel flags.
+    writing: Mutex<HashMap<String, Arc<AtomicBool>>>,
+}
+
+struct Live {
+    id: String,
+    stop: Arc<AtomicBool>,
+    paused: AtomicBool,
+    thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl Engine {
+    pub fn new(root: &Path, paths: Paths, ui: Lang, emit: Emit) -> Result<Arc<Self>> {
+        Ok(Arc::new(Self {
+            store: Store::open(root)?,
+            paths,
+            asr: Mutex::default(),
+            translator: Mutex::default(),
+            emit,
+            ui: Mutex::new(ui),
+            live: Mutex::default(),
+            finishing: Mutex::default(),
+            local: Mutex::default(),
+            writing: Mutex::default(),
+        }))
+    }
+
+    pub fn can_translate(&self) -> bool {
+        self.paths.translation_model.is_file()
+    }
+
+    pub fn active(&self) -> Vec<String> {
+        self.live.lock().iter().map(|l| l.id.clone()).collect()
+    }
+
+    fn asr(&self) -> Result<Arc<AsrModels>> {
+        let mut a = self.asr.lock();
+        if a.is_none() {
+            *a = Some(Arc::new(AsrModels::load(&self.paths.models)?));
+        }
+        Ok(a.clone().unwrap())
+    }
+
+    /// Loads the speech models ahead of the first recording.
+    pub fn warm_up(self: &Arc<Self>) {
+        let e = self.clone();
+        std::thread::spawn(move || {
+            if let Err(err) = e.asr() {
+                log::error!("speech models: {err:#}");
+            }
+        });
+    }
+
+    fn translator(&self) -> Result<Arc<Translator>> {
+        let mut t = self.translator.lock();
+        if let Some(t) = t.upgrade() {
+            return Ok(t);
+        }
+        let new = Arc::new(Translator::start(&self.paths.llama, &self.paths.translation_model)?);
+        *t = Arc::downgrade(&new);
+        Ok(new)
+    }
+
+    pub fn start(self: &Arc<Self>, s: Start) -> Result<Meeting> {
+        if s.sources.is_empty() {
+            bail!("no audio source selected");
+        }
+        if s.kind == Kind::Translate && !self.can_translate() {
+            bail!("the translation model is not downloaded");
+        }
+        let asr = self.asr().context("speech models")?;
+        let now = chrono::Local::now();
+        let untitled = s.title.trim().is_empty();
+        let vi = *self.ui.lock() == Lang::Vi;
+        let m = Meeting {
+            id: format!("{:x}", now.timestamp_micros()),
+            title: match (untitled, s.kind, vi) {
+                (false, _, _) => s.title.trim().to_string(),
+                (_, Kind::Meeting, true) => "Cuộc họp".into(),
+                (_, Kind::Translate, true) => "Hội thoại song ngữ".into(),
+                (_, Kind::Meeting, false) => "Meeting".into(),
+                (_, Kind::Translate, false) => "Bilingual conversation".into(),
+            },
+            untitled,
+            kind: s.kind,
+            status: Status::Recording,
+            started: now.timestamp_millis(),
+            duration: 0.0,
+            lang: s.lang,
+            sources: s.sources.clone(),
+            terms: s.terms.iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
+            speakers: vec![],
+            segments: vec![],
+            peaks: vec![],
+            summary: None,
+            template: None,
+            problem: None,
+        };
+
+        // open the devices first: nothing is created when one of them fails
+        let stop = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = unbounded();
+        let mut captures = vec![];
+        for (i, src) in s.sources.iter().enumerate() {
+            match audio::start(i, src.clone(), tx.clone(), stop.clone()) {
+                Ok(h) => captures.push(h),
+                Err(e) => {
+                    stop.store(true, Ordering::Relaxed);
+                    return Err(e);
+                }
+            }
+        }
+        drop(tx);
+        let dir = match self.store.create(m.clone()) {
+            Ok(d) => d,
+            Err(e) => {
+                stop.store(true, Ordering::Relaxed);
+                return Err(e);
+            }
+        };
+        let live = Arc::new(Live {
+            id: m.id.clone(),
+            stop,
+            paused: AtomicBool::new(false),
+            thread: Mutex::default(),
+        });
+        self.live.lock().push(live.clone());
+        let (e, l, meeting) = (self.clone(), live.clone(), m.clone());
+        *live.thread.lock() = Some(std::thread::Builder::new().name("recording".into()).spawn(move || {
+            let awake = crate::awake::Awake::hold();
+            let r = e.record(&l, &meeting, &dir, asr, rx);
+            l.stop.store(true, Ordering::Relaxed);
+            for c in captures {
+                let _ = c.join();
+            }
+            e.live.lock().retain(|x| x.id != l.id);
+            if let Err(err) = r {
+                log::error!("recording: {err:#}");
+            }
+            e.finish(&l.id);
+            drop(awake);
+        })?);
+        Ok(m)
+    }
+
+    pub fn stop(&self, id: &str) {
+        if let Some(l) = self.live.lock().iter().find(|l| l.id == id) {
+            l.stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn pause(&self, id: &str, paused: bool) {
+        if let Some(l) = self.live.lock().iter().find(|l| l.id == id) {
+            l.paused.store(paused, Ordering::Relaxed);
+        }
+    }
+
+    /// Stops everything and waits until the audio is safe on disk. For app exit; documents are made at next start.
+    pub fn shut_down(&self) {
+        let live: Vec<_> = self.live.lock().clone();
+        for l in &live {
+            l.stop.store(true, Ordering::Relaxed);
+        }
+        let began = Instant::now();
+        while !self.live.lock().is_empty() && began.elapsed() < Duration::from_secs(8) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn record(
+        self: &Arc<Self>,
+        live: &Live,
+        m: &Meeting,
+        dir: &Path,
+        asr: Arc<AsrModels>,
+        rx: Receiver<CaptureEvent>,
+    ) -> Result<()> {
+        let id = m.id.as_str();
+        let emit = |e: Event| (self.emit)(id, e);
+        let tracks = m.sources.len();
+        let mics: Vec<bool> = m.sources.iter().map(Source::is_mic).collect();
+        let online = mics.iter().any(|m| *m) && mics.iter().any(|m| !*m);
+        let mut mix = Wav::create(&dir.join("data/mix.wav"), HI)?;
+        let mut raw =
+            (0..tracks).map(|i| Wav::create(&dir.join(format!("data/{i}.wav")), SR)).collect::<Result<Vec<_>>>()?;
+        let next_id = AtomicU32::new(1);
+        let elapsed = AtomicU32::new(0);
+        let (utt_tx, utt_rx) = unbounded::<Heard>();
+        let (tr_tx, tr_rx) = unbounded::<Job>();
+        let done = AtomicBool::new(false);
+
+        std::thread::scope(|sc| -> Result<()> {
+            let mut to_asr = vec![];
+            let mut recognizers = vec![];
+            for track in 0..tracks {
+                let (tx, rx) = unbounded::<Vec<f32>>();
+                to_asr.push(tx);
+                let (asr, utt_tx, tr_tx, terms) = (&asr, utt_tx.clone(), tr_tx.clone(), m.terms.clone());
+                let (emit, translate) = (&emit, m.kind == Kind::Translate);
+                recognizers.push(sc.spawn(move || {
+                    let mut t = LiveTrack::new(asr, m.lang, terms);
+                    let mut out = vec![];
+                    let mut open = true;
+                    while open {
+                        match rx.recv() {
+                            Ok(x) => {
+                                // a slow machine falls behind: spend less on live text until it has caught up
+                                t.low_cpu = rx.len() > 30;
+                                t.push(&x, &mut out);
+                                while let Ok(x) = rx.try_recv() {
+                                    t.push(&x, &mut out);
+                                }
+                            }
+                            Err(_) => {
+                                t.finish(&mut out);
+                                open = false;
+                            }
+                        }
+                        for e in out.drain(..) {
+                            match e {
+                                AsrEvent::Partial { start, lang, text } => {
+                                    if translate {
+                                        let _ = tr_tx.send(Job::Partial { track, lang, text: text.clone() });
+                                    }
+                                    emit(Event::Partial { track, start, lang, text });
+                                }
+                                AsrEvent::Dropped => {
+                                    let _ = tr_tx.send(Job::Clear { track });
+                                    emit(Event::Partial { track, start: 0.0, lang: Lang::Vi, text: String::new() });
+                                }
+                                AsrEvent::Final(u) => {
+                                    let _ = utt_tx.send(Heard::Utterance(track, u));
+                                }
+                            }
+                        }
+                    }
+                }));
+            }
+
+            if m.kind == Kind::Translate {
+                let emit = &emit;
+                sc.spawn(move || self.translate_live(id, tr_rx, emit));
+            } else {
+                drop(tr_rx);
+            }
+
+            // labels
+            {
+                let (emit, next_id, mics, done) = (&emit, &next_id, &mics, &done);
+                let elapsed = &elapsed;
+                let speakers = self.paths.models.join("speakrs");
+                let back = utt_tx.clone();
+                let translate = m.kind == Kind::Translate;
+                sc.spawn(move || {
+                    let (fast_tx, fast_rx) = bounded(1);
+                    // full passes while recording
+                    let full = sc.spawn({
+                        let speakers = speakers.clone();
+                        move || {
+                            let mut d = Diarizer::open(&speakers).inspect_err(|e| log::error!("{e:#}")).ok();
+                            let fast = d.as_ref().is_some_and(|d| d.fast);
+                            let _ = fast_tx.send(fast);
+                            if !fast {
+                                return;
+                            }
+                            let mut wait = Duration::from_secs(20);
+                            let mut last = Instant::now();
+                            let mut seen = 0.0;
+                            while !done.load(Ordering::Relaxed) {
+                                std::thread::sleep(Duration::from_millis(200));
+                                let now = f32::from_bits(elapsed.load(Ordering::Relaxed));
+                                if last.elapsed() < wait || now - seen < 10.0 {
+                                    continue;
+                                }
+                                let began = Instant::now();
+                                for track in 0..tracks {
+                                    let Ok(a) = read_wav(&dir.join(format!("data/{track}.wav"))) else { continue };
+                                    let until = a.len() as f32 / SR as f32;
+                                    match d.as_mut().unwrap().run(&a) {
+                                        Ok(turns) => {
+                                            let _ = back.send(Heard::Full { track, turns, until });
+                                        }
+                                        Err(e) => log::warn!("live diarization: {e:#}"),
+                                    }
+                                }
+                                seen = now;
+                                last = Instant::now();
+                                // at most a tenth of the time, however long the recording gets
+                                wait = Duration::from_secs(20).max(began.elapsed() * 10);
+                            }
+                        }
+                    });
+                    let fast = fast_rx.recv().unwrap_or(false);
+                    let mut on: Vec<Option<OnlineSpeakers>> =
+                        (0..tracks).map(|_| OnlineSpeakers::open(&speakers, fast).ok()).collect();
+                    let mut journal = Journal::open(dir).ok();
+                    let key = |t: usize, s: usize| format!("{t}-{s}");
+                    let mut write = |s: &Segment| {
+                        if let Some(Err(e)) = journal.as_mut().map(|j| j.add(s)) {
+                            log::error!("journal: {e:#}");
+                        }
+                    };
+                    for h in utt_rx {
+                        match h {
+                            Heard::Utterance(track, u) => {
+                                let id_ = next_id.fetch_add(1, Ordering::Relaxed);
+                                let who = on[track].as_mut().and_then(|o| o.assign(id_, u.start, u.end, &u.audio));
+                                let s = Segment::from_words(id_, track, u.lang, who.map(|w| key(track, w)), u.words);
+                                write(&s);
+                                let mut new_speaker = None;
+                                self.store.update_live(id, |m| {
+                                    if let Some(k) = &s.speaker
+                                        && !m.speakers.iter().any(|x| x.key == *k)
+                                    {
+                                        let me = online && mics[track] && !m.speakers.iter().any(|x| x.me);
+                                        m.speakers.push(Speaker { key: k.clone(), name: None, me });
+                                        new_speaker = Some(m.speakers.clone());
+                                    }
+                                    let at = m.segments.partition_point(|x| x.start <= s.start);
+                                    m.segments.insert(at, s.clone());
+                                });
+                                if let Some(speakers) = new_speaker {
+                                    emit(Event::Speakers { speakers, changed: vec![] });
+                                }
+                                emit(Event::Segment { segment: s.clone() });
+                                if translate {
+                                    let _ = tr_tx.send(Job::Final { track, id: s.id, lang: s.lang, text: s.text });
+                                }
+                            }
+                            Heard::Full { track, turns, until } => {
+                                let Some(o) = on[track].as_mut() else { continue };
+                                let changed: Vec<(u32, Option<String>)> = o
+                                    .correct(&turns, until)
+                                    .into_iter()
+                                    .map(|(i, s)| (i, s.map(|s| key(track, s))))
+                                    .collect();
+                                if changed.is_empty() {
+                                    continue;
+                                }
+                                let mut speakers = vec![];
+                                self.store.update_live(id, |m| {
+                                    for s in &mut m.segments {
+                                        if let Some((_, k)) = changed.iter().find(|c| c.0 == s.id) {
+                                            s.speaker = k.clone();
+                                            write(s);
+                                        }
+                                    }
+                                    let me = m.speakers.iter().any(|s| s.me);
+                                    m.tidy_speakers();
+                                    keep_me(m, me && online, &mics);
+                                    speakers = m.speakers.clone();
+                                });
+                                emit(Event::Speakers { speakers, changed });
+                            }
+                            Heard::End => break,
+                        }
+                    }
+                    drop(tr_tx);
+                    done.store(true, Ordering::Relaxed);
+                    let _ = full.join();
+                });
+            }
+
+            // the mixer runs on this thread
+            let mut mixer = Mixer::new(&mics);
+            let mut down: Vec<Decimator> = (0..tracks).map(|_| Decimator::default()).collect();
+            let mut told = Instant::now();
+            let mut asr_buf: Vec<Vec<f32>> = vec![vec![]; tracks];
+            let result = loop {
+                let stopping = live.stop.load(Ordering::Relaxed);
+                mixer.set_paused(live.paused.load(Ordering::Relaxed));
+                let mut events = vec![];
+                match rx.recv_timeout(Duration::from_millis(20)) {
+                    Ok(e) => events.push(e),
+                    Err(RecvTimeoutError::Timeout) => {}
+                    // the sources may see the stop before this loop does
+                    Err(RecvTimeoutError::Disconnected) if !live.stop.load(Ordering::Relaxed) => break Err(anyhow!("all audio sources closed")),
+                    Err(_) => {}
+                }
+                events.extend(rx.try_iter());
+                for e in events {
+                    match e {
+                        CaptureEvent::Audio(p) => mixer.push(p.track, &p.samples, p.at),
+                        CaptureEvent::Lost { track, reason } => emit(Event::Lost { track, reason }),
+                        CaptureEvent::Restored { track } => emit(Event::Restored { track }),
+                    }
+                }
+                let mut failed = None;
+                mixer.pull(stopping, |f| {
+                    let sum: Vec<f32> =
+                        (0..f[0].len()).map(|i| soft(f.iter().map(|t| t[i]).sum::<f32>())).collect();
+                    let mut r = mix.write(&sum);
+                    for (i, t) in f.iter().enumerate() {
+                        let x = down[i].run(t);
+                        r = r.and_then(|_| raw[i].write(&x));
+                        asr_buf[i].extend(x);
+                    }
+                    if let Err(e) = r {
+                        failed.get_or_insert(e);
+                    }
+                });
+                for (b, tx) in asr_buf.iter_mut().zip(&to_asr) {
+                    if b.len() >= SR / 20 || (stopping && !b.is_empty()) {
+                        let _ = tx.send(std::mem::take(b));
+                    }
+                }
+                elapsed.store(mixer.elapsed().to_bits(), Ordering::Relaxed);
+                if told.elapsed() >= Duration::from_millis(80) {
+                    told = Instant::now();
+                    emit(Event::Level {
+                        levels: mixer.levels(),
+                        elapsed: mixer.elapsed(),
+                        paused: live.paused.load(Ordering::Relaxed),
+                    });
+                }
+                if let Some(e) = failed {
+                    break Err(e.context("the recording could not be written to disk"));
+                }
+                if stopping {
+                    break Ok(());
+                }
+            };
+            let secs = mixer.elapsed();
+            let closed = raw.into_iter().fold(mix.finish(), |r, w| r.and(w.finish()));
+            let result = result.and(closed);
+            let saved = self.store.update(id, |m| {
+                m.duration = secs;
+                m.status = Status::Processing;
+                if let Err(e) = &result {
+                    m.problem = Some(format!("{e:#}"));
+                }
+            });
+            emit(Event::Progress { step: "speakers" });
+            // everything spoken still has to get through the recognizers before the labeller stops
+            drop(to_asr);
+            for r in recognizers {
+                let _ = r.join();
+            }
+            let _ = utt_tx.send(Heard::End);
+            saved?;
+            result
+        })
+    }
+
+    fn translate_live(&self, id: &str, rx: Receiver<Job>, emit: &(dyn Fn(Event) + Sync)) {
+        let tr = match self.translator() {
+            Ok(t) => t,
+            Err(e) => {
+                log::error!("translation: {e:#}");
+                return;
+            }
+        };
+        let mut queue: std::collections::VecDeque<(usize, u32, Lang, String)> = Default::default();
+        let mut partial: Option<(usize, Lang, String)> = None;
+        let mut recent: Vec<String> = vec![];
+        let mut open = true;
+        while open || !queue.is_empty() {
+            let mut take = |j: Job, partial: &mut Option<(usize, Lang, String)>| match j {
+                Job::Final { track, id, lang, text } => {
+                    if partial.as_ref().is_some_and(|p| p.0 == track) {
+                        *partial = None;
+                    }
+                    queue.push_back((track, id, lang, text));
+                }
+                Job::Partial { track, lang, text } => *partial = Some((track, lang, text)),
+                Job::Clear { track } => {
+                    if partial.as_ref().is_some_and(|p| p.0 == track) {
+                        *partial = None;
+                    }
+                }
+            };
+            if open && partial.is_none() {
+                match rx.recv_timeout(Duration::from_millis(100)) {
+                    Ok(j) => take(j, &mut partial),
+                    Err(RecvTimeoutError::Disconnected) => open = false,
+                    Err(_) => {}
+                }
+            }
+            while let Ok(j) = rx.try_recv() {
+                take(j, &mut partial);
+            }
+            // finished sentences first; the live line only when there is time
+            if let Some((_, seg, lang, text)) = queue.pop_front() {
+                match tr.translate(&text, lang.other(), &recent) {
+                    Ok(t) => {
+                        self.store.update_live(id, |m| {
+                            if let Some(s) = m.segments.iter_mut().find(|s| s.id == seg) {
+                                s.translation = Some(t.clone());
+                            }
+                        });
+                        emit(Event::Translation { id: seg, text: t });
+                    }
+                    Err(e) => log::warn!("translation: {e:#}"),
+                }
+                recent.push(text);
+                if recent.len() > 2 {
+                    recent.remove(0);
+                }
+            } else if let Some((track, lang, text)) = partial.take()
+                && text.split(' ').count() >= 3
+                && let Ok(t) = tr.translate(&text, lang.other(), &[])
+            {
+                emit(Event::PartialTranslation { track, text: t });
+            }
+        }
+    }
+
+    /// Turns the raw recording into its final form. Also used for recordings a crash left behind.
+    pub fn finish(self: &Arc<Self>, id: &str) {
+        let _one = self.finishing.lock();
+        let emit = |e: Event| (self.emit)(id, e);
+        match self.finish_steps(id, &emit) {
+            Ok(()) => emit(Event::Ready),
+            Err(e) => {
+                log::error!("finish {id}: {e:#}");
+                let reason = format!("{e:#}");
+                let _ = self.store.update(id, |m| {
+                    m.status = Status::Ready;
+                    m.problem = Some(reason.clone());
+                });
+                emit(Event::Failed { reason });
+            }
+        }
+    }
+
+    pub fn resume_unfinished(self: &Arc<Self>) {
+        let e = self.clone();
+        std::thread::spawn(move || {
+            for id in e.store.unfinished() {
+                if !e.active().contains(&id) {
+                    e.finish(&id);
+                }
+            }
+        });
+    }
+
+    fn finish_steps(&self, id: &str, emit: &dyn Fn(Event)) -> Result<()> {
+        let dir = self.store.dir(id).context("recording not found")?;
+        let mut m = self.store.get(id).context("recording not found")?;
+        if m.segments.is_empty() {
+            m.segments = Journal::read(&dir);
+        }
+        let mix = dir.join("data/mix.wav");
+        if m.duration == 0.0 && let Ok(r) = hound::WavReader::open(&mix) {
+            m.duration = r.duration() as f32 / HI as f32;
+        }
+
+        emit(Event::Progress { step: "speakers" });
+        if let Err(e) = self.label(&mut m, &dir) {
+            log::warn!("full diarization: {e:#}");
+        }
+        // names given while this ran must not be lost
+        let mut m = self.store.update(id, |now| {
+            let named = std::mem::take(&mut now.speakers);
+            now.segments = m.segments;
+            now.duration = m.duration;
+            now.speakers = m.speakers;
+            for s in &mut now.speakers {
+                if let Some(o) = named.iter().find(|o| o.key == s.key) {
+                    s.name = o.name.clone();
+                }
+            }
+        })?;
+
+        if m.kind == Kind::Translate && m.segments.iter().any(|s| s.translation.is_none()) && self.can_translate() {
+            emit(Event::Progress { step: "translation" });
+            let tr = self.translator()?;
+            let mut before: Vec<String> = vec![];
+            for s in &mut m.segments {
+                if s.translation.is_none() {
+                    s.translation = tr.translate(&s.text, s.lang.other(), &before).ok();
+                }
+                before.push(s.text.clone());
+                if before.len() > 2 {
+                    before.remove(0);
+                }
+            }
+            let segments = std::mem::take(&mut m.segments);
+            self.store.update(id, |now| now.segments = segments)?;
+        }
+
+        let ui = *self.ui.lock();
+        if mix.exists() {
+            match peaks(&mix, 1200) {
+                Ok(p) => drop(self.store.update(id, |m| m.peaks = p)?),
+                Err(e) => log::warn!("waveform: {e:#}"),
+            }
+            emit(Event::Progress { step: "audio" });
+            let out = dir.join(export::names(ui, m.kind).0);
+            to_m4a(&mix, &out).context("the audio file could not be created")?;
+        }
+        emit(Event::Progress { step: "documents" });
+        self.store.update(id, |m| m.status = Status::Ready)?;
+        self.write_documents(id)?;
+        // only now that everything exists
+        for f in std::fs::read_dir(dir.join("data"))?.flatten() {
+            let p = f.path();
+            if p.extension().is_some_and(|e| e == "wav" || e == "jsonl") {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+        // the title may have been changed while recording
+        self.store.rename_folder(id);
+        Ok(())
+    }
+
+    /// Final speakers from a full pass over each track.
+    fn label(&self, m: &mut Meeting, dir: &Path) -> Result<()> {
+        let mut d = Diarizer::open(&self.paths.models.join("speakrs"))?;
+        let had_me = m.speakers.iter().any(|s| s.me);
+        let mics: Vec<bool> = m.sources.iter().map(Source::is_mic).collect();
+        let online = mics.iter().any(|m| *m) && mics.iter().any(|m| !*m);
+        let mut next_id = m.segments.iter().map(|s| s.id).max().unwrap_or(0) + 1;
+        let mut out = vec![];
+        for track in 0..m.sources.len() {
+            let (mine, rest): (Vec<Segment>, Vec<Segment>) =
+                std::mem::take(&mut m.segments).into_iter().partition(|s| s.track == track);
+            m.segments = rest;
+            let turns = match read_wav(&dir.join(format!("data/{track}.wav"))).and_then(|a| d.run(&a)) {
+                Ok(t) if !t.is_empty() && !mine.is_empty() => t,
+                r => {
+                    if let Err(e) = r {
+                        log::warn!("track {track}: {e:#}");
+                    }
+                    out.extend(mine);
+                    continue;
+                }
+            };
+            let number = |s: &Segment| s.speaker.as_ref()?.split('-').nth(1)?.parse::<usize>().ok();
+            let old: Vec<(f32, f32, usize)> =
+                mine.iter().filter_map(|s| number(s).map(|n| (s.start, s.end, n))).collect();
+            let mut next = old.iter().map(|o| o.2 + 1).max().unwrap_or(0);
+            let map = rename(&turns, &old, &mut next);
+            for s in mine {
+                let runs = split(s.words.clone(), &turns);
+                let key = |w: Option<usize>| w.map(|w| format!("{track}-{}", map[&w])).or(s.speaker.clone());
+                if runs.len() <= 1 {
+                    let speaker = key(runs.first().and_then(|r| r.0));
+                    out.push(Segment { speaker, ..s });
+                    continue;
+                }
+                for (w, words) in runs {
+                    out.push(Segment::from_words(next_id, track, s.lang, key(w), words));
+                    next_id += 1;
+                }
+            }
+        }
+        out.sort_by(|a, b| a.start.total_cmp(&b.start));
+        m.segments = out;
+        m.tidy_speakers();
+        keep_me(m, had_me || online, &mics);
+        Ok(())
+    }
+
+    pub fn is_writing(&self, id: &str) -> bool {
+        self.writing.lock().contains_key(id)
+    }
+
+    pub fn cancel_summary(&self, id: &str) {
+        if let Some(c) = self.writing.lock().get(id) {
+            c.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Writes the summary in the background. Does nothing when one is already being written.
+    pub fn summarize(self: &Arc<Self>, id: &str, llm: Llm, ask: Ask) {
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let mut w = self.writing.lock();
+            if w.contains_key(id) {
+                return;
+            }
+            w.insert(id.into(), cancel.clone());
+        }
+        let (e, id) = (self.clone(), id.to_string());
+        std::thread::spawn(move || {
+            (e.emit)(&id, Event::Writing { text: String::new() });
+            let r = e.write_summary(&id, llm, &ask, &cancel);
+            e.writing.lock().remove(&id);
+            let cancelled = cancel.load(Ordering::Relaxed);
+            let problem = r.err().filter(|_| !cancelled).map(|err| format!("{err:#}"));
+            if let Some(p) = &problem {
+                log::error!("summary {id}: {p}");
+            }
+            (e.emit)(&id, Event::Summary { problem });
+        });
+    }
+
+    fn write_summary(&self, id: &str, mut llm: Llm, ask: &Ask, cancel: &AtomicBool) -> Result<()> {
+        let m = self.store.get(id).context("recording not found")?;
+        if m.segments.is_empty() {
+            bail!("there is nothing to summarize");
+        }
+        // one local model at a time: two would not fit in most graphics cards
+        let _turn = (llm.provider == Provider::Local).then(|| self.local.lock());
+        if cancel.load(Ordering::Relaxed) {
+            bail!("cancelled");
+        }
+        // kept until the summary is done
+        let _server = if llm.provider == Provider::Local {
+            let s = llama::Server::start(&self.paths.llama, &self.paths.summary_model, LOCAL_CONTEXT, cancel)?;
+            llm.base_url = format!("{}/v1", s.url);
+            llm.key = s.key.clone();
+            llm.model = "local".into();
+            Some(s)
+        } else {
+            None
+        };
+        let q = summary::Request { template: &ask.template, lang: ask.lang.unwrap_or_else(|| m.main_lang()), extra: &ask.extra };
+        let mut text = String::new();
+        let mut told = Instant::now();
+        let (title, body) = summary::write(&llm, &m, &q, cancel, &mut |d| {
+            text += d;
+            if told.elapsed() >= Duration::from_millis(120) {
+                told = Instant::now();
+                (self.emit)(id, Event::Writing { text: text.clone() });
+            }
+        })?;
+        let was = self.store.get(id).context("recording not found")?.title;
+        let m = self.store.update(id, |m| {
+            m.summary = Some(body);
+            m.template = Some(ask.template.clone());
+            if m.untitled && let Some(t) = title {
+                m.title = t;
+                m.untitled = false;
+            }
+        })?;
+        if m.title != was {
+            self.store.rename_folder(id);
+        }
+        self.write_documents(id)
+    }
+
+    pub fn set_title(&self, id: &str, title: &str) -> Result<Meeting> {
+        let title = title.trim();
+        if title.is_empty() {
+            return self.store.get(id).context("recording not found");
+        }
+        let m = self.store.update(id, |m| {
+            m.title = title.into();
+            m.untitled = false;
+        })?;
+        // files are open while recording and finishing; the folder follows afterwards
+        if m.status == Status::Ready {
+            self.store.rename_folder(id);
+        }
+        self.write_documents(id)?;
+        Ok(m)
+    }
+
+    /// An empty name goes back to the default one.
+    pub fn name_speaker(&self, id: &str, key: &str, name: &str) -> Result<Meeting> {
+        let name = Some(name.trim()).filter(|n| !n.is_empty()).map(String::from);
+        let m = self.store.update(id, |m| {
+            if let Some(s) = m.speakers.iter_mut().find(|s| s.key == key) {
+                s.name = name;
+            }
+        })?;
+        self.write_documents(id)?;
+        Ok(m)
+    }
+
+    /// Gives everything `from` said to `to`.
+    pub fn merge_speakers(&self, id: &str, from: &str, to: &str) -> Result<Meeting> {
+        self.edit(id, |m| {
+            let was_me = m.speakers.iter().any(|s| s.key == from && s.me);
+            for s in m.segments.iter_mut().filter(|s| s.speaker.as_deref() == Some(from)) {
+                s.speaker = Some(to.into());
+            }
+            if let Some(s) = m.speakers.iter_mut().find(|s| s.key == to) {
+                s.me |= was_me;
+            }
+            m.tidy_speakers();
+        })
+    }
+
+    /// `to`: another speaker's key, or None for somebody not in the list yet.
+    pub fn move_segment(&self, id: &str, segment: u32, to: Option<&str>) -> Result<Meeting> {
+        self.edit(id, |m| {
+            let Some(i) = m.segments.iter().position(|s| s.id == segment) else { return };
+            let track = m.segments[i].track;
+            let key = to.map(String::from).unwrap_or_else(|| {
+                let n = m.speakers.iter().filter_map(|s| s.key.split('-').nth(1)?.parse::<usize>().ok()).max();
+                format!("{track}-{}", n.map_or(0, |n| n + 1))
+            });
+            m.segments[i].speaker = Some(key);
+            m.tidy_speakers();
+        })
+    }
+
+    pub fn edit_segment(&self, id: &str, segment: u32, text: &str, translation: Option<&str>) -> Result<Meeting> {
+        self.edit(id, |m| {
+            let Some(s) = m.segments.iter_mut().find(|s| s.id == segment) else { return };
+            if s.text != text.trim() {
+                s.text = text.trim().into();
+                // their times no longer fit the text
+                s.words.clear();
+            }
+            s.translation = translation.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+        })
+    }
+
+    pub fn edit_summary(&self, id: &str, text: &str) -> Result<Meeting> {
+        self.edit(id, |m| m.summary = Some(text.trim().to_string()).filter(|t| !t.is_empty()))
+    }
+
+    fn edit(&self, id: &str, f: impl FnOnce(&mut Meeting)) -> Result<Meeting> {
+        if self.store.get(id).context("recording not found")?.status != Status::Ready {
+            bail!("the recording is still being processed");
+        }
+        let m = self.store.update(id, f)?;
+        self.write_documents(id)?;
+        Ok(m)
+    }
+
+    pub fn trash(&self, id: &str) -> Result<()> {
+        if self.is_writing(id) || self.store.get(id).is_some_and(|m| m.status != Status::Ready) {
+            bail!("the recording is still being processed");
+        }
+        self.store.trash(id)
+    }
+
+    /// Transcript and summary documents, rewritten after every change.
+    pub fn write_documents(&self, id: &str) -> Result<()> {
+        let (m, dir) = self.store.get(id).zip(self.store.dir(id)).context("recording not found")?;
+        if m.status != Status::Ready {
+            return Ok(());
+        }
+        let ui = *self.ui.lock();
+        let (_, transcript, summary) = export::names(ui, m.kind);
+        if !m.segments.is_empty() {
+            export::transcript_docx(&m, ui, &dir.join(transcript))?;
+        }
+        if m.summary.is_some() {
+            export::summary_docx(&m, ui, &dir.join(summary))?;
+        }
+        Ok(())
+    }
+
+    /// The finished audio file, under whichever language's name it was saved.
+    /// If it could not be made, the raw recording.
+    pub fn audio_file(&self, id: &str) -> Option<PathBuf> {
+        let dir = self.store.dir(id)?;
+        [Lang::Vi, Lang::En].iter().map(|l| dir.join(export::names(*l, Kind::Meeting).0)).chain([dir.join("data/mix.wav")]).find(|p| p.is_file())
+    }
+}
+
+enum Heard {
+    Utterance(usize, Utterance),
+    Full { track: usize, turns: Vec<crate::diar::Turn>, until: f32 },
+    End,
+}
+
+enum Job {
+    Final { track: usize, id: u32, lang: Lang, text: String },
+    Partial { track: usize, lang: Lang, text: String },
+    Clear { track: usize },
+}
+
+/// In a call, the voice heard most in the microphone is the user.
+fn keep_me(m: &mut Meeting, wanted: bool, mics: &[bool]) {
+    m.speakers.iter_mut().for_each(|s| s.me = false);
+    let Some(mic) = mics.iter().position(|x| *x).filter(|_| wanted) else { return };
+    let time = |k: &str| -> f32 {
+        m.segments.iter().filter(|s| s.speaker.as_deref() == Some(k)).map(|s| s.end - s.start).sum()
+    };
+    let best = m
+        .speakers
+        .iter()
+        .filter(|s| s.key.starts_with(&format!("{mic}-")))
+        .max_by(|a, b| time(&a.key).total_cmp(&time(&b.key)))
+        .map(|s| s.key.clone());
+    if let Some(s) = m.speakers.iter_mut().find(|s| Some(&s.key) == best.as_ref()) {
+        s.me = true;
+    }
+}
+
+/// Keeps the sum of tracks inside the file's range without hard clipping.
+fn soft(x: f32) -> f32 {
+    if x.abs() <= 0.8 { x } else { x.signum() * (0.8 + 0.2 * ((x.abs() - 0.8) / 0.2).tanh()) }
+}

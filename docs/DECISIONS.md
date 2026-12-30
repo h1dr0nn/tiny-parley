@@ -1,0 +1,21 @@
+# Decisions
+
+**TinyASR for recognition.** Copied unmodified from commit `c2e03f2`. Small, fast on a CPU, with one Vietnamese model and one English/Russian/Ukrainian model. Word error rate on 40 FLEURS clips each: Vietnamese 9.1 %, English 8.6 %.
+
+**Language is decided twice.** The detector hears the audio; the text is checked as well. English with a Vietnamese accent often sounds Vietnamese to the detector, and the Vietnamese model then writes poor English. When its text has almost no Vietnamese marks, the utterance starts again with the English model. Found with a real recording of a bilingual host.
+
+**Speakers are decided twice.** Live labels come from a quick online method. When recording ends, speakrs with pyannote community-1 goes over the whole recording and corrects them. On a computer without an NVIDIA card this runs at 3 to 4 times real time, so an hour takes 15 to 20 minutes.
+
+**One track per source.** A microphone and the computer's audio are recognised separately, so talking over each other loses nothing and the user is known without voice matching.
+
+**Local models through llama-server.** A separate process on a random port with a random key. A crash in it cannot take the recording down. Vulkan covers all graphics cards. One summary model runs at a time.
+
+**Audio is on disk at all times.** Tracks and a journal are written while recording. After a crash the next start finishes the recording.
+
+**API keys are in the system's credential store**, never in the settings file.
+
+**The interface is in English unless changed.** The language of summaries is separate and follows the conversation by default.
+
+**Window frame follows the system.** Traffic lights and the system menu bar on macOS. Caption buttons on the right and a menu button on Windows. Both show the same commands, defined once in `src/AppMenu.tsx`.
+
+**The interface is drawn with our own controls**, so both systems look the same and nothing falls back to browser widgets.

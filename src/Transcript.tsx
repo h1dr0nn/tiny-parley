@@ -1,0 +1,184 @@
+import { type ReactNode, memo, useEffect, useRef, useState } from "react";
+import { type Opened, type Segment, api } from "./api";
+import { Icon } from "./icons";
+import { clock } from "./i18n";
+import { type Live, speakerColor, speakerName, useStore } from "./store";
+import { Button, IconButton, type Item, MenuButton, Popover, TextArea, TextField } from "./ui";
+
+/** Rename a person, or merge two voices that are the same person. */
+export function SpeakerChip({ m, id, share }: { m: Opened; id: string; share?: number }) {
+  const { t, run, reload } = useStore();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const s = m.speakers.find((x) => x.key === id);
+  const [name, setName] = useState("");
+  const others = m.speakers.filter((x) => x.key !== id);
+  const save = async () => {
+    if (name.trim() !== (s?.name ?? "")) {
+      await run(api.nameSpeaker(m.id, id, name));
+      await reload();
+    }
+  };
+  return (
+    <>
+      <button ref={ref} type="button" className="chip" aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => {
+          setName(s?.name ?? "");
+          setOpen(!open);
+        }}
+      >
+        <i className="dot" style={{ background: speakerColor(m, id) }} />
+        {speakerName(m, id, t)}
+        {share != null && <span className="num dim">{Math.round(share * 100)}%</span>}
+      </button>
+      {open && (
+        <Popover anchor={ref} className="speaker-edit" onClose={() => { void save(); setOpen(false); }}>
+          <TextField autoFocus label={t.name} value={name} onChange={setName} placeholder={speakerName({ speakers: m.speakers.map((x) => ({ ...x, name: null })) }, id, t)}
+            onDone={() => { void save(); }} />
+          {m.status === "ready" && others.length > 0 && (
+            <>
+              <div className="menu-heading">{t.mergeInto}</div>
+              <div className="menu">
+                {others.map((o) => (
+                  <button key={o.key} type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      void run(api.mergeSpeakers(m.id, id, o.key)).then(reload);
+                    }}
+                  >
+                    <i className="dot" style={{ background: speakerColor(m, o.key) }} />
+                    <span className="grow">{speakerName(m, o.key, t)}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </Popover>
+      )}
+    </>
+  );
+}
+
+function Editor({ m, s, onClose }: { m: Opened; s: Segment; onClose: () => void }) {
+  const { t, run, reload } = useStore();
+  const [text, setText] = useState(s.text);
+  const [tr, setTr] = useState(s.translation ?? "");
+  const rows = Math.min(8, Math.max(2, Math.ceil(s.text.length / 70)));
+  return (
+    <div className="seg-edit">
+      <TextArea autoFocus label={t.original} rows={rows} value={text} onChange={setText} />
+      {m.kind === "translate" && <TextArea label={t.translated} rows={rows} value={tr} onChange={setTr} />}
+      <div className="seg-edit-actions">
+        <Button onClick={onClose}>{t.cancel}</Button>
+        <Button kind="primary" onClick={() => void run(api.editSegment(m.id, s.id, text, tr || null)).then(reload).then(onClose)}>{t.save}</Button>
+      </div>
+    </div>
+  );
+}
+
+const Line = memo(function Line({ m, s, on, onSeek }: { m: Opened; s: Segment; on: boolean; onSeek?: (t: number) => void }) {
+  const { t, run, reload } = useStore();
+  const [edit, setEdit] = useState(false);
+  if (edit) return <Editor m={m} s={s} onClose={() => setEdit(false)} />;
+  const who = (): Item[] => [
+    { heading: t.saidBy },
+    ...m.speakers.map((x): Item => ({
+      label: speakerName(m, x.key, t),
+      color: speakerColor(m, x.key),
+      checked: x.key === s.speaker,
+      onClick: () => void run(api.moveSegment(m.id, s.id, x.key)).then(reload),
+    })),
+    "line",
+    { label: t.newSpeaker, icon: "plus", onClick: () => void run(api.moveSegment(m.id, s.id, null)).then(reload) },
+  ];
+  return (
+    <div className="line" data-on={on || undefined}>
+      <p lang={s.lang} onClick={onSeek && (() => !window.getSelection()?.toString() && onSeek(s.start))}>{s.text}</p>
+      {m.kind === "translate" && <p lang={s.lang === "vi" ? "en" : "vi"} className="tr">{s.translation ?? (m.status === "ready" ? "" : "…")}</p>}
+      {m.status === "ready" && (
+        <span className="line-actions">
+          <MenuButton icon="people" label={t.saidBy} items={who} align="end" />
+          <IconButton icon="pencil" label={t.edit} onClick={() => setEdit(true)} />
+        </span>
+      )}
+    </div>
+  );
+});
+
+export function Transcript({ m, time, onSeek, live, tail }: { m: Opened; time?: number; onSeek?: (t: number) => void; live?: Live; tail?: ReactNode }) {
+  const { t } = useStore();
+  // one block per turn: consecutive sentences by the same person
+  const blocks: Segment[][] = [];
+  for (const s of m.segments) {
+    const b = blocks.at(-1);
+    if (b && b[0].speaker === s.speaker && s.start - b[b.length - 1].end < 30) b.push(s);
+    else blocks.push([s]);
+  }
+  const current = time == null || time === 0 ? undefined : m.segments.findLast((s) => s.start <= time + 0.05 && time <= s.end + 0.6)?.id;
+  const partial = Object.entries(live?.partial ?? {});
+  return (
+    <div className={m.kind === "translate" ? "transcript two" : "transcript"}>
+      {blocks.map((b) => (
+        <section key={b[0].id}>
+          <header>
+            <span className="who" style={{ color: speakerColor(m, b[0].speaker) }}>{speakerName(m, b[0].speaker, t)}</span>
+            {onSeek ? (
+              <button type="button" className="stamp num" onClick={() => onSeek(b[0].start)}>{clock(b[0].start)}</button>
+            ) : (
+              <span className="stamp num">{clock(b[0].start)}</span>
+            )}
+          </header>
+          {b.map((s) => <Line key={s.id} m={m} s={s} on={s.id === current} onSeek={onSeek} />)}
+        </section>
+      ))}
+      {partial.map(([track, p]) => (
+        <section key={`p${track}`} className="partial">
+          <div className="line">
+            <p lang={p.lang}>{p.text}</p>
+            {m.kind === "translate" && <p className="tr">{p.translation || "…"}</p>}
+          </div>
+        </section>
+      ))}
+      {tail}
+    </div>
+  );
+}
+
+/** Keeps the newest line in view until the reader scrolls up. */
+export function Follow({ children, on }: { children: ReactNode; on: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(true);
+  const stuckRef = useRef(true);
+  useEffect(() => {
+    const b = box.current;
+    if (!b || !on) return;
+    const down = () => {
+      if (stuckRef.current) b.scrollTop = b.scrollHeight;
+    };
+    down();
+    const o = new ResizeObserver(down);
+    if (b.firstElementChild) o.observe(b.firstElementChild);
+    return () => o.disconnect();
+  }, [on]);
+  const { t } = useStore();
+  return (
+    <>
+      <div className="scroll" ref={box}
+        onScroll={(e) => {
+          const b = e.currentTarget;
+          const now = b.scrollHeight - b.scrollTop - b.clientHeight < 60;
+          stuckRef.current = now;
+          setStuck(now);
+        }}
+      >
+        {children}
+      </div>
+      {on && !stuck && (
+        <button type="button" className="glass to-end" aria-label={t.listening}
+          onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: "smooth" })}>
+          <Icon name="chevron" />
+        </button>
+      )}
+    </>
+  );
+}

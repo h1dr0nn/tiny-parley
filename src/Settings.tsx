@@ -1,0 +1,188 @@
+import { open } from "@tauri-apps/plugin-dialog";
+import { type ReactNode, useEffect, useState } from "react";
+import { type Lang, type Provider, type Settings as Saved, type Theme, api } from "./api";
+import { Download } from "./Download";
+import { explain } from "./i18n";
+import { Icon, type IconName } from "./icons";
+import { type SettingsTab, useStore } from "./store";
+import { Button, Group, IconButton, Modal, Row, Segmented, Select, Spinner, Switch, TextArea, TextField } from "./ui";
+
+function useDraft(value: string, save: (v: string) => void): [string, (v: string) => void, () => void] {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  return [text, setText, () => text !== value && save(text)];
+}
+
+function General({ s }: { s: Saved }) {
+  const { t, app, save, run } = useStore();
+  const [terms, setTerms, doneTerms] = useDraft(s.terms.join(", "), (v) => void save({ terms: v.split(",").map((x) => x.trim()).filter(Boolean) }));
+  const pick = async () => {
+    const folder = await open({ directory: true, defaultPath: app?.folder });
+    if (folder) await save({ folder });
+  };
+  return (
+    <>
+      <Group>
+        <Row label={t.interfaceLang}>
+          <Select label={t.interfaceLang} value={app?.lang ?? "en"} onChange={(ui) => void save({ ui })}
+            options={[{ value: "en", label: "English" }, { value: "vi", label: "Tiếng Việt" }]} />
+        </Row>
+        <Row label={t.appearance}>
+          <Segmented<Theme> label={t.appearance} value={s.theme} onChange={(theme) => void save({ theme })}
+            options={[{ value: "auto", label: t.systemLang }, { value: "light", label: t.light }, { value: "dark", label: t.dark }]} />
+        </Row>
+      </Group>
+      <Group>
+        <Row label={t.folder} hint={<span className="path">{app?.folder}</span>}>
+          <Button onClick={() => void run(api.reveal(null))}>{t.openFolder}</Button>
+          <Button onClick={() => void pick()}>{t.change}</Button>
+        </Row>
+      </Group>
+      <Group title={t.commonTerms} hint={t.commonTermsHint}>
+        <div className="row stacked"><TextArea label={t.commonTerms} rows={3} value={terms} onChange={setTerms} onDone={doneTerms} placeholder={t.termsHint} /></div>
+      </Group>
+    </>
+  );
+}
+
+const cloud: Provider[] = ["anthropic", "openai", "gemini"];
+
+function Ai({ s }: { s: Saved }) {
+  const { t, app, save, run, refresh } = useStore();
+  const p = s.provider;
+  const [key, setKey] = useState("");
+  const [models, setModels] = useState<string[]>([]);
+  const [test, setTest] = useState<{ state: "idle" | "busy" | "ok" } | { state: "bad"; why: string }>({ state: "idle" });
+  const [url, setUrl, doneUrl] = useDraft(s.baseUrl, (baseUrl) => void save({ baseUrl: baseUrl.trim() }));
+  const [extra, setExtra, doneExtra] = useDraft(s.instructions, (instructions) => void save({ instructions }));
+  const saved = !!p && !!app?.keys.includes(p);
+
+  useEffect(() => {
+    setModels([]);
+    setKey("");
+    setTest({ state: "idle" });
+    if (!p || p === "local" || (cloud.includes(p) && !saved) || (p === "custom" && !s.baseUrl)) return;
+    let gone = false;
+    api.listModels(p, s.baseUrl).then((m) => !gone && setModels(m)).catch((e) => !gone && setTest({ state: "bad", why: explain(e, useStore.getState().t) }));
+    return () => {
+      gone = true;
+    };
+  }, [p, saved, s.baseUrl]);
+
+  if (!app) return null;
+  const names: Record<Provider, string> = { local: t.local, anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", claudecode: t.claudeCode, custom: t.custom };
+  const hint = !p ? t.aiHint : p === "local" ? t.localHint : p === "claudecode" ? (app.claudeCode ? t.claudeCodeHint : t.claudeCodeMissing) : p === "custom" ? t.customHint : t.cloudHint;
+  const saveKey = async () => {
+    if (!p || !key.trim()) return;
+    if (await run(api.setKey(p, key))) await refresh();
+    setKey("");
+  };
+  const tryIt = async () => {
+    setTest({ state: "busy" });
+    try {
+      await api.testModel();
+      setTest({ state: "ok" });
+    } catch (e) {
+      setTest({ state: "bad", why: explain(e, t) });
+    }
+  };
+  return (
+    <>
+      <Group hint={hint}>
+        <Row label={t.provider}>
+          <Select label={t.provider} value={p ?? ""} placeholder={t.none} onChange={(v) => void save({ provider: (v || null) as Provider | null })}
+            options={(["local", "anthropic", "openai", "gemini", "claudecode", "custom"] as Provider[]).map((v) => ({ value: v as string, label: names[v] }))} />
+        </Row>
+        {p === "local" && <Download which="summary" name="Qwen3.5 4B" />}
+        {p === "custom" && (
+          <Row label={t.address}>
+            <TextField className="wide" label={t.address} value={url} onChange={setUrl} onDone={doneUrl} placeholder="http://localhost:11434/v1" />
+          </Row>
+        )}
+        {p && (cloud.includes(p) || p === "custom") && (
+          <Row label={t.apiKey} hint={saved ? t.keySaved : undefined}>
+            {saved ? (
+              <Button onClick={() => void run(api.setKey(p, "")).then(refresh)}>{t.remove}</Button>
+            ) : (
+              <>
+                <TextField secret className="wide" label={t.apiKey} value={key} onChange={setKey} onDone={() => void saveKey()} placeholder={t.keyPaste} />
+                {p !== "custom" && <Button onClick={() => void run(api.openLink(p))}>{t.getKey}</Button>}
+              </>
+            )}
+          </Row>
+        )}
+        {p && p !== "local" && (
+          <Row label={t.model}>
+            <Select label={t.model} value={s.models[p] ?? ""} placeholder={t.pickModel} onChange={(m) => void save({ models: { ...s.models, [p]: m } })}
+              options={models.map((m) => ({ value: m, label: m }))} />
+          </Row>
+        )}
+        {p && p !== "local" && app.canSummarize && (
+          <Row label={test.state === "bad" ? <span className="bad-text">{test.why}</span> : test.state === "ok" ? <span className="good-text">{t.works}</span> : test.state === "busy" ? t.testing : ""}>
+            {test.state === "busy" ? <Spinner /> : <Button onClick={() => void tryIt()}>{t.test}</Button>}
+          </Row>
+        )}
+        {p && p !== "local" && !app.canSummarize && test.state === "bad" && <Row label={<span className="bad-text">{test.why}</span>} />}
+      </Group>
+      <Group>
+        <Row label={t.autoSummary}><Switch label={t.autoSummary} on={!s.manualSummary} onChange={(on) => void save({ manualSummary: !on })} /></Row>
+        <Row label={t.summaryLang}>
+          <Select label={t.summaryLang} value={s.summaryLang ?? "auto"} onChange={(v) => void save({ summaryLang: v === "auto" ? null : (v as Lang) })}
+            options={[{ value: "auto", label: t.sameAsSpoken }, { value: "vi", label: t.vietnamese }, { value: "en", label: t.english }]} />
+        </Row>
+      </Group>
+      <Group title={t.instructions}>
+        <div className="row stacked"><TextArea label={t.instructions} rows={3} value={extra} onChange={setExtra} onDone={doneExtra} placeholder={t.instructionsHint} /></div>
+      </Group>
+    </>
+  );
+}
+
+const tabs: { tab: SettingsTab; icon: IconName; color: string }[] = [
+  { tab: "general", icon: "gear", color: "var(--text-2)" },
+  { tab: "ai", icon: "chip", color: "var(--blue)" },
+  { tab: "translation", icon: "translate", color: "var(--green)" },
+  { tab: "about", icon: "waves", color: "var(--red)" },
+];
+
+export function Settings() {
+  const { t, app, settings: tab } = useStore();
+  const names: Record<SettingsTab, string> = { general: t.general, ai: t.ai, translation: t.models, about: t.about };
+  const go = (settings: SettingsTab | null) => useStore.setState({ settings });
+  if (!app || !tab) return null;
+  const s = app.settings;
+  const pages: Record<SettingsTab, ReactNode> = {
+    general: <General s={s} />,
+    ai: <Ai s={s} />,
+    translation: <Group><Download which="translation" name="Hy-MT3 1.8B" hint={t.translationModelNeed} /></Group>,
+    about: (
+      <div className="about">
+        <img src="/icon.png" width={96} height={96} alt="" />
+        <h2>Hội Thoại</h2>
+        <p>{t.version} {app.version}</p>
+        <p>{t.aboutText}</p>
+        <p className="credit">© 2026 h1dr0n · MIT</p>
+      </div>
+    ),
+  };
+  return (
+    <Modal label={t.settings} className="settings" onClose={() => go(null)}>
+      <nav>
+        <h2>{t.settings}</h2>
+        {tabs.map((x) => (
+          <button key={x.tab} type="button" className="side-row" aria-current={x.tab === tab || undefined} onClick={() => go(x.tab)}>
+            <span className="filter-icon" style={{ color: x.color }}><Icon name={x.icon} size={17} /></span>
+            {names[x.tab]}
+          </button>
+        ))}
+      </nav>
+      <section>
+        <header>
+          <h3>{names[tab]}</h3>
+          <IconButton icon="close" label={t.close} onClick={() => go(null)} />
+        </header>
+        <div className="settings-page" key={tab}>{pages[tab]}</div>
+      </section>
+    </Modal>
+  );
+}

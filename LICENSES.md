@@ -1,0 +1,35 @@
+# Third-party notices
+
+Hội Thoại is released under the MIT License, © 2026 h1dr0n. It contains or downloads the work of others, listed here with their licences.
+
+## Shipped with the app
+
+| Part | Author | Licence | Source |
+| --- | --- | --- | --- |
+| TinyASR (speech recognition library, Vietnamese and English/Russian/Ukrainian models, language detection model) | dkaraush | Apache-2.0 | https://github.com/dkaraush/tinyasr |
+| Silero VAD (speech detection model) | Silero Team | MIT | https://github.com/snakers4/silero-vad |
+| speakrs (speaker diarization) | speakrs authors | Apache-2.0 | https://crates.io/crates/speakrs |
+| pyannote community-1 (speaker diarization pipeline) | pyannoteAI, Hervé Bredin | CC-BY-4.0 | https://huggingface.co/pyannote/speaker-diarization-community-1 |
+| pyannote segmentation-3.0 (speaker segmentation model) | Hervé Bredin | MIT | https://huggingface.co/pyannote/segmentation-3.0 |
+| WeSpeaker VoxCeleb ResNet34-LM (speaker embedding model) | WeSpeaker authors | CC-BY-4.0 | https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM |
+| llama.cpp (runs the language models) | ggml authors | MIT | https://github.com/ggml-org/llama.cpp |
+| LLVM OpenMP runtime (used by llama.cpp) | LLVM Project | Apache-2.0 with LLVM exception | https://openmp.llvm.org |
+| Microsoft Visual C++ runtime (Windows only) | Microsoft | Visual Studio redistributable terms | https://visualstudio.microsoft.com |
+| ONNX Runtime | Microsoft | MIT | https://github.com/microsoft/onnxruntime |
+| Inter (typeface) | The Inter Project Authors | OFL-1.1 | https://github.com/rsms/inter |
+| Tauri | Tauri Programme | Apache-2.0 or MIT | https://github.com/tauri-apps/tauri |
+| React | Meta Platforms | MIT | https://github.com/facebook/react |
+| zustand | Poimandres | MIT | https://github.com/pmndrs/zustand |
+
+The models under CC-BY-4.0 were converted to other file formats by the speakrs project. The terms of CC-BY-4.0 are at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+The Rust libraries compiled into the app are under MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, MPL-2.0 and CDLA-Permissive-2.0. Those under MPL-2.0 (cssparser, cssparser-macros, dtoa-short, option-ext, selectors) are used unmodified; their source is on https://crates.io.
+
+## Downloaded when the user asks for it
+
+| Part | Author | Licence | Source |
+| --- | --- | --- | --- |
+| Hy-MT3 1.8B (translation) | Tencent | Apache-2.0 | https://huggingface.co/tencent |
+| Qwen3.5 4B (summaries) | Alibaba Cloud | Apache-2.0 | https://huggingface.co/Qwen |
+
+The text of the Apache License 2.0 is at https://www.apache.org/licenses/LICENSE-2.0.

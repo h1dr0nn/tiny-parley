@@ -1,0 +1,171 @@
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+
+export type Lang = "vi" | "en";
+export type Kind = "meeting" | "translate";
+export type Status = "recording" | "processing" | "ready";
+export type Provider = "anthropic" | "openai" | "gemini" | "custom" | "claudecode" | "local";
+export type Theme = "auto" | "light" | "dark";
+export type ModelName = "translation" | "summary";
+
+export type Source =
+  | { type: "mic"; device: string | null }
+  | { type: "system" }
+  | { type: "app"; pid: number; name: string }
+  | { type: "file"; path: string; mic: boolean };
+
+export interface Segment {
+  id: number;
+  track: number;
+  start: number;
+  end: number;
+  lang: Lang;
+  speaker: string | null;
+  text: string;
+  translation?: string;
+}
+
+export interface Speaker {
+  key: string;
+  name: string | null;
+  me: boolean;
+}
+
+export interface Meeting {
+  id: string;
+  title: string;
+  untitled: boolean;
+  kind: Kind;
+  status: Status;
+  started: number;
+  duration: number;
+  lang: Lang | null;
+  sources: Source[];
+  terms: string[];
+  speakers: Speaker[];
+  segments: Segment[];
+  peaks: number[];
+  summary: string | null;
+  template: string | null;
+  problem: string | null;
+}
+
+export type Opened = Meeting & { writing: boolean; folder: string | null };
+
+export interface Entry {
+  id: string;
+  title: string;
+  kind: Kind;
+  status: Status;
+  started: number;
+  duration: number;
+  speakers: number;
+  summarized: boolean;
+  snippet: string | null;
+}
+
+export interface Settings {
+  ui: Lang | null;
+  theme: Theme;
+  folder: string | null;
+  provider: Provider | null;
+  models: Partial<Record<Provider, string>>;
+  baseUrl: string;
+  manualSummary: boolean;
+  summaryLang: Lang | null;
+  instructions: string;
+  terms: string[];
+}
+
+export interface ModelState {
+  ready: boolean;
+  downloading: boolean;
+  size: number;
+}
+
+export interface AppState {
+  settings: Settings;
+  lang: Lang;
+  folder: string;
+  os: string;
+  perApp: boolean;
+  version: string;
+  translation: ModelState;
+  summary: ModelState;
+  claudeCode: boolean;
+  keys: Provider[];
+  canSummarize: boolean;
+  active: string[];
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  default: boolean;
+}
+
+export interface RunningApp {
+  pid: number;
+  name: string;
+  active: boolean;
+}
+
+export interface Start {
+  kind: Kind;
+  title: string;
+  lang: Lang | null;
+  sources: Source[];
+  terms: string[];
+}
+
+export type EngineEvent =
+  | { type: "level"; levels: number[]; elapsed: number; paused: boolean }
+  | { type: "partial"; track: number; start: number; lang: Lang; text: string }
+  | { type: "partialTranslation"; track: number; text: string }
+  | { type: "segment"; segment: Segment }
+  | { type: "translation"; id: number; text: string }
+  | { type: "speakers"; speakers: Speaker[]; changed: [number, string | null][] }
+  | { type: "lost"; track: number; reason: string }
+  | { type: "restored"; track: number }
+  | { type: "progress"; step: "speakers" | "translation" | "audio" | "documents" }
+  | { type: "ready" }
+  | { type: "failed"; reason: string }
+  | { type: "writing"; text: string }
+  | { type: "summary"; problem: string | null };
+
+export const api = {
+  state: () => invoke<AppState>("state"),
+  sources: () => invoke<{ mics: Device[]; apps: RunningApp[] }>("sources"),
+  list: (query: string) => invoke<Entry[]>("list", { query }),
+  get: (id: string) => invoke<Opened>("get", { id }),
+  start: (options: Start) => invoke<Meeting>("start", { options }),
+  stop: (id: string) => invoke<void>("stop", { id }),
+  pause: (id: string, paused: boolean) => invoke<void>("pause", { id, paused }),
+  setTitle: (id: string, title: string) => invoke<void>("set_title", { id, title }),
+  nameSpeaker: (id: string, key: string, name: string) => invoke<void>("name_speaker", { id, key, name }),
+  mergeSpeakers: (id: string, from: string, to: string) => invoke<void>("merge_speakers", { id, from, to }),
+  moveSegment: (id: string, segment: number, to: string | null) => invoke<void>("move_segment", { id, segment, to }),
+  editSegment: (id: string, segment: number, text: string, translation: string | null) =>
+    invoke<void>("edit_segment", { id, segment, text, translation }),
+  editSummary: (id: string, text: string) => invoke<void>("edit_summary", { id, text }),
+  summarize: (id: string, template: string, extra: string, lang: Lang | null) =>
+    invoke<void>("summarize", { id, template, extra, lang }),
+  cancelSummary: (id: string) => invoke<void>("cancel_summary", { id }),
+  export: (id: string, what: "transcript" | "summary" | "audio", path: string) =>
+    invoke<void>("export", { id, what, path }),
+  reveal: (id: string | null) => invoke<void>("reveal", { id }),
+  trash: (id: string) => invoke<void>("trash", { id }),
+  audio: async (id: string) => {
+    const p = await invoke<string | null>("audio", { id });
+    return p && convertFileSrc(p);
+  },
+  saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
+  setKey: (provider: Provider, key: string) => invoke<void>("set_key", { provider, key }),
+  listModels: (provider: Provider, baseUrl: string) => invoke<string[]>("list_models", { provider, baseUrl }),
+  testModel: () => invoke<void>("test_model"),
+  downloadModel: (which: ModelName) => invoke<void>("download_model", { which }),
+  cancelDownload: (which: ModelName) => invoke<void>("cancel_download", { which }),
+  removeModel: (which: ModelName) => invoke<void>("remove_model", { which }),
+  clipboard: () => invoke<string>("clipboard"),
+  openLink: (link: string) => invoke<void>("open_link", { link }),
+  quit: () => invoke<void>("quit"),
+};

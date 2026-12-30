@@ -1,0 +1,81 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useEffect } from "react";
+import { setZoom, shortcut, useMenuBar } from "./AppMenu";
+import { WindowButtons } from "./Frame";
+import { New } from "./New";
+import { Recording } from "./Recording";
+import { Settings } from "./Settings";
+import { Sidebar } from "./Sidebar";
+import { useStore } from "./store";
+import { Alert, Notice } from "./ui";
+
+export function App() {
+  const app = useStore((s) => s.app);
+  const page = useStore((s) => s.page);
+  const narrow = useStore((s) => s.narrow);
+
+  useMenuBar();
+
+  useEffect(() => {
+    setZoom(Number(localStorage.getItem("zoom")) || 1);
+    const w = getCurrentWindow();
+    const s = useStore.getState();
+    void s
+      .init()
+      .then(() => {
+        // a reload of the page finds the recording that is still running
+        const [id] = useStore.getState().app?.active ?? [];
+        if (id) s.go({ name: "recording", id });
+      })
+      .finally(() => void w.show());
+    const focus = () => document.documentElement.classList.toggle("unfocused", !document.hasFocus());
+    window.addEventListener("focus", focus);
+    window.addEventListener("blur", focus);
+    const menu = (e: Event) => {
+      if (!(e.target as Element).closest("input, textarea")) e.preventDefault();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (shortcut(e)) e.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("contextmenu", menu);
+    return () => {
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("blur", focus);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("contextmenu", menu);
+    };
+  }, []);
+
+  const theme = app?.settings.theme ?? "auto";
+  useEffect(() => {
+    const q = matchMedia("(prefers-color-scheme: dark)");
+    const set = () => {
+      document.documentElement.dataset.theme = theme === "auto" ? (q.matches ? "dark" : "light") : theme;
+    };
+    set();
+    q.addEventListener("change", set);
+    return () => q.removeEventListener("change", set);
+  }, [theme]);
+  useEffect(() => {
+    if (app) {
+      document.documentElement.lang = app.lang;
+      document.documentElement.dataset.os = app.os;
+    }
+  }, [app]);
+
+  if (!app) return null;
+  return (
+    <div className={narrow ? "window narrow" : "window"}>
+      {!narrow && <Sidebar />}
+      <main>
+        {page.name === "new" && <New />}
+        {page.name === "recording" && <Recording key={page.id} id={page.id} />}
+      </main>
+      <WindowButtons />
+      <Settings />
+      <Notice />
+      <Alert />
+    </div>
+  );
+}

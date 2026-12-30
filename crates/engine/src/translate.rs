@@ -1,0 +1,58 @@
+//! Offline translation with Hy-MT3 1.8B.
+
+use crate::{asr::Lang, llama};
+use anyhow::{Result, bail};
+use serde_json::{Value, json};
+use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
+
+pub struct Translator {
+    server: llama::Server,
+    http: ureq::Agent,
+}
+
+impl Translator {
+    /// `folder`: where llama.cpp is; `model`: the GGUF file.
+    pub fn start(folder: &Path, model: &Path) -> Result<Self> {
+        let t = Self {
+            server: llama::Server::start(folder, model, 4096, &AtomicBool::new(false))?,
+            http: llama::agent(Duration::from_secs(60)),
+        };
+        // the first request compiles GPU programs, which takes seconds: get it out of the way
+        t.translate("Xin chào mọi người, chúng ta bắt đầu nhé.", Lang::En, &[])?;
+        t.translate("Hello everyone, let's get started.", Lang::Vi, &[])?;
+        Ok(t)
+    }
+
+    /// `context`: what was said just before, for pronouns and topic.
+    pub fn translate(&self, text: &str, to: Lang, context: &[String]) -> Result<String> {
+        let prompt = if context.is_empty() {
+            format!(
+                "Translate the following text into {}. Note that you should only output the translated result without any additional explanation:\n\n{text}",
+                to.name()
+            )
+        } else {
+            format!(
+                "[Background Information]\n{}\n\nPlease translate the following text into {}, taking the provided background information into consideration.\n\n[Source Text]\n{text}",
+                context.join("\n"),
+                to.name()
+            )
+        };
+        let body = json!({
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.0, "repeat_penalty": 1.05, "cache_prompt": true,
+            "max_tokens": 64 + text.len() * 2,
+        });
+        let v: Value = self
+            .http
+            .post(format!("{}/v1/chat/completions", self.server.url))
+            .header("authorization", format!("Bearer {}", self.server.key))
+            .send_json(body)?
+            .body_mut()
+            .read_json()?;
+        let s = v["choices"][0]["message"]["content"].as_str().unwrap_or("").trim().to_string();
+        if s.is_empty() {
+            bail!("empty translation");
+        }
+        Ok(s.replace('\n', " "))
+    }
+}
