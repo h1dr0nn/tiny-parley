@@ -182,6 +182,8 @@ button {
   height: 100%;
   display: grid;
   grid-template-columns: 252px minmax(0, 1fr);
+  overflow: clip;
+  transition: grid-template-columns 0.28s cubic-bezier(0.3, 0.8, 0.2, 1);
 }
 
 main {
@@ -190,34 +192,36 @@ main {
   min-width: 0;
 }
 
+/* slides out of the window with its column's edge */
 .sidebar {
+  width: 252px;
+  justify-self: end;
   height: 100vh;
+  transition: visibility 0s;
   display: flex;
   flex-direction: column;
   background: var(--side);
   border-right: 1px solid var(--line);
 }
 
+.narrow .sidebar {
+  visibility: hidden;
+  transition-delay: 0.28s;
+}
+
 .sidebar-top {
   height: var(--bar-h);
   flex: none;
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
 }
 
 /* room for the buttons macOS draws */
 [data-os="macos"] {
   --bar-h: 52px;
-}
-
-[data-os="macos"] .sidebar-top,
-[data-os="macos"] .narrow .toolbar {
-  padding-left: 86px;
+  --corner: 86px;
 }
 
 .window.narrow {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: 0 minmax(0, 1fr);
 }
 
 /* over everything, so that the window can be moved away while a dialog is open */
@@ -273,7 +277,13 @@ main {
 }
 
 .corner {
+  position: fixed;
+  z-index: 6;
+  top: 0;
+  left: var(--corner, 10px);
+  height: var(--bar-h);
   display: flex;
+  align-items: center;
   gap: 1px;
 }
 
@@ -385,6 +395,54 @@ kbd {
   text-align: left;
 }
 
+.entry-row {
+  position: relative;
+}
+
+.entry-more {
+  position: absolute;
+  top: 8px;
+  right: 6px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.entry-row:hover .entry-more,
+.entry-row:focus-within .entry-more,
+.entry-row[data-open] .entry-more,
+.entry-more:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+
+.entry-more .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
+.entry-row:hover .entry-title,
+.entry-row:focus-within .entry-title {
+  margin-right: 26px;
+}
+
+html:not(.unfocused) .entry[aria-current] + .entry-more .icon-btn {
+  color: #fff;
+}
+
+.renaming {
+  background: var(--side-hover);
+}
+
+.renaming input {
+  width: 100%;
+  height: 22px;
+  margin: -2px 0 0 -5px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-weight: 500;
+  background: var(--bg);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
 .entry > span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -464,6 +522,7 @@ kbd {
   backdrop-filter: blur(28px) saturate(1.7);
   -webkit-backdrop-filter: blur(28px) saturate(1.7);
   border-bottom: 1px solid var(--line);
+  transition: padding-left 0.28s cubic-bezier(0.3, 0.8, 0.2, 1);
 }
 
 [data-os="windows"] .toolbar {
@@ -471,7 +530,7 @@ kbd {
 }
 
 .narrow .toolbar {
-  padding-left: 10px;
+  padding-left: calc(var(--corner, 10px) + var(--corner-w, 134px));
 }
 
 .toolbar h1 {
@@ -779,6 +838,64 @@ kbd {
   z-index: 60;
   border-radius: 14px;
   animation: pop 0.14s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+/* over the transcript, like the toolbar */
+.quick {
+  position: sticky;
+  z-index: 4;
+  top: calc(var(--bar-h) + 8px);
+  display: flex;
+  gap: 8px;
+  margin: 0 0 14px;
+  pointer-events: none;
+}
+
+.quick-btn {
+  pointer-events: auto;
+  min-width: 0;
+  max-width: 240px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px 0 10px;
+  border-radius: 15px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: var(--menu);
+  backdrop-filter: blur(28px) saturate(1.7);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7);
+  box-shadow: 0 0 0 0.5px var(--glass-edge), 0 2px 8px rgb(0 0 0 / 0.08);
+}
+
+.quick-btn .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-btn .icon {
+  flex: none;
+  color: var(--text-2);
+}
+
+.quick-btn [data-off] {
+  color: var(--text-3);
+}
+
+/* a copy on its way out */
+.leaving,
+.leaving * {
+  animation: none !important;
+  pointer-events: none;
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    translate: 0 -10px;
+  }
 }
 
 @keyframes pop {
@@ -1819,7 +1936,7 @@ button.stamp:hover {
   gap: 9px;
   padding: 10px 14px;
   border-radius: 16px;
-  animation: fade 0.18s;
+  animation: drop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
 .notice.bad > .icon {

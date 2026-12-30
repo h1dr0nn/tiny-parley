@@ -1,5 +1,5 @@
 use super::{App, CaptureEvent, Device, HI, Packet, Source};
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use crossbeam_channel::Sender;
 use std::{
     collections::BTreeMap,
@@ -39,7 +39,8 @@ pub fn apps() -> Result<Vec<App>> {
         let mut found: BTreeMap<String, App> = BTreeMap::new();
         for d in &e.get_device_collection(Direction::Render)? {
             let Ok(m) = d.and_then(|d| d.get_iaudiosessionmanager()) else { continue };
-            for s in &m.get_audiosessionenumerator()? {
+            let Ok(sessions) = m.get_audiosessionenumerator() else { continue };
+            for s in &sessions {
                 let Ok(s) = s else { continue };
                 let pid = s.get_process_id().unwrap_or(0);
                 if pid == 0 || pid == own {
@@ -131,7 +132,7 @@ pub fn capture(
         }
         // everything except this process, on every output device
         Source::System => AudioClient::new_application_loopback_client(std::process::id(), false).join()?,
-        Source::App { pid, .. } => AudioClient::new_application_loopback_client(*pid, true).join()?,
+        Source::App { pid, .. } => AudioClient::new_application_loopback_client(*pid, true).join().context("the application is gone")?,
         #[cfg(feature = "sim")]
         Source::File { .. } => unreachable!(),
     };
@@ -154,7 +155,11 @@ pub fn capture(
             if buf.len() < n as usize * frame {
                 buf.resize(n as usize * frame, 0);
             }
-            let (got, _) = cap.read_from_device(&mut buf)?;
+            let (got, info) = cap.read_from_device(&mut buf)?;
+            if info.flags.silent {
+                // the data of a silent packet is to be ignored
+                buf[..got as usize * frame].fill(0);
+            }
             let samples = buf[..got as usize * frame]
                 .chunks_exact(frame)
                 .map(|f| {

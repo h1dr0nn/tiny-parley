@@ -122,7 +122,9 @@ export const useStore = create<Store>((set, get) => ({
       const now = get().page;
       if (now.name === "recording" && now.id === p.id) set(m ? { open: m } : { open: null, page: { name: "new" } });
     }
-    set({ entries: await api.list(get().query) });
+    const query = get().query;
+    const entries = await api.list(query).catch(() => null);
+    if (entries && get().query === query) set({ entries });
   },
 
   go: (page) => {
@@ -148,7 +150,10 @@ export const useStore = create<Store>((set, get) => ({
   save: async (s) => {
     const app = get().app;
     if (!app) return;
-    await get().run(api.saveSettings({ ...app.settings, ...s }));
+    // shown at once, and the next change builds on it
+    const settings = { ...app.settings, ...s };
+    set({ app: { ...app, settings } });
+    await get().run(api.saveSettings(settings));
     await get().refresh();
   },
 
@@ -252,6 +257,9 @@ function handle(id: string, e: EngineEvent) {
       }
       break;
     }
+    case "problem":
+      get().tell(explain(e.reason, get().t), true);
+      break;
     case "failed":
       get().tell(explain(e.reason, get().t), true);
       finished(id);
@@ -265,10 +273,13 @@ function handle(id: string, e: EngineEvent) {
       break;
     case "summary": {
       if (e.problem) get().tell(explain(e.problem, get().t), true);
+      const last = get().drafts[id];
       void get()
         .reload()
         .then(() =>
           set((s) => {
+            // another one was started meanwhile
+            if (s.drafts[id] !== last) return {};
             const drafts = { ...s.drafts };
             delete drafts[id];
             return { drafts };
@@ -287,6 +298,24 @@ function finished(id: string) {
   });
   void useStore.getState().refresh();
   void useStore.getState().reload();
+}
+
+export function askTrash(id: string) {
+  const { t, go, run, refresh } = useStore.getState();
+  useStore.setState({
+    ask: {
+      title: t.trashAsk,
+      text: t.trashHint,
+      ok: t.trash,
+      danger: true,
+      run: () => {
+        // the file must not be open in the player when it is moved
+        const { page } = useStore.getState();
+        if (page.name === "recording" && page.id === id) go({ name: "new" });
+        window.setTimeout(() => void run(api.trash(id)).then(refresh), 150);
+      },
+    },
+  });
 }
 
 /** Default names: people at the other end are numbered in the order they first spoke. */

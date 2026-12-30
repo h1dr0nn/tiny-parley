@@ -6,13 +6,13 @@ mod settings;
 use engine::{
     download,
     llm::{Llm, Provider},
-    recorder::{Ask, Emit, Engine, Event, Paths},
+    recorder::{Ask, Emit, Engine, Event, ModelFile, Paths},
 };
 use parking_lot::Mutex;
 use serde::Serialize;
 use settings::Settings;
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -30,6 +30,11 @@ pub enum Model {
 impl Model {
     fn index(self) -> usize {
         self as usize
+    }
+
+    fn at(self, models: &Path) -> ModelFile {
+        let (name, f) = self.file();
+        ModelFile { path: models.join(name), sha256: f.sha256.into() }
     }
 
     fn file(self) -> (&'static str, download::File<'static>) {
@@ -128,8 +133,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let paths = Paths {
         models: resources.join("models"),
         llama: resources.join("llama"),
-        translation_model: models.join(Model::Translation.file().0),
-        summary_model: models.join(Model::Summary.file().0),
+        translation_model: Model::Translation.at(&models),
+        summary_model: Model::Summary.at(&models),
     };
 
     // the engine calls this before the state below exists
@@ -237,6 +242,8 @@ pub fn run() {
             commands::start,
             commands::stop,
             commands::pause,
+            commands::set_source,
+            commands::set_target,
             commands::set_title,
             commands::name_speaker,
             commands::merge_speakers,

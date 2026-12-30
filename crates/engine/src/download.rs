@@ -10,6 +10,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// A connection that sends nothing for this long is given up.
+const SILENCE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 45 });
+
 pub struct File<'a> {
     pub url: &'a str,
     pub size: u64,
@@ -50,23 +53,39 @@ pub fn fetch(f: &File, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(
             }
         }
     }
+    let sum = hash(&part, &AtomicBool::new(false))?;
+    if sum != f.sha256 {
+        fs::remove_file(&part)?;
+        bail!("the downloaded file is damaged; please download it again");
+    }
+    fs::rename(&part, to)?;
+    Ok(())
+}
+
+fn hash(file: &Path, cancel: &AtomicBool) -> Result<String> {
     let mut h = Sha256::new();
-    let mut r = fs::File::open(&part)?;
+    let mut r = fs::File::open(file)?;
     let mut buf = vec![0; 1 << 20];
     loop {
+        if cancel.load(Ordering::Relaxed) {
+            bail!("cancelled");
+        }
         let n = r.read(&mut buf)?;
         if n == 0 {
             break;
         }
         h.update(&buf[..n]);
     }
-    drop(r);
-    let sum: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    if sum != f.sha256 {
-        fs::remove_file(&part)?;
-        bail!("the downloaded file is damaged; please download it again");
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Checks a file that was fetched before. Disks do lose data, and a damaged model writes nonsense. A damaged file is
+/// removed, so that it can be downloaded again.
+pub fn check(file: &Path, sha256: &str, cancel: &AtomicBool) -> Result<()> {
+    if hash(file, cancel)? != sha256 {
+        fs::remove_file(file)?;
+        bail!("the model file is damaged; please download it again");
     }
-    fs::rename(&part, to)?;
     Ok(())
 }
 
@@ -84,18 +103,38 @@ fn piece(
     let mut out = fs::OpenOptions::new().create(true).write(true).append(resumed).truncate(!resumed).open(part)?;
     let mut have = if resumed { have } else { 0 };
     let mut body = r.into_body().into_with_config().limit(f.size + 1).reader();
-    let mut buf = vec![0; 256 << 10];
+    // read elsewhere: a connection that went silent must not keep this from noticing
+    let (tx, rx) = crossbeam_channel::bounded::<std::io::Result<Vec<u8>>>(4);
+    std::thread::spawn(move || {
+        loop {
+            let mut buf = vec![0; 256 << 10];
+            let r = body.read(&mut buf).map(|n| {
+                buf.truncate(n);
+                buf
+            });
+            let last = r.as_ref().map_or(true, |b| b.is_empty());
+            if tx.send(r).is_err() || last {
+                return;
+            }
+        }
+    });
+    let mut heard = Instant::now();
     let mut told = Instant::now();
     loop {
         if cancel.load(Ordering::Relaxed) {
             bail!("cancelled");
         }
-        let n = body.read(&mut buf)?;
-        if n == 0 {
+        let buf = match rx.recv_timeout(Duration::from_millis(200)) {
+            Ok(b) => b?,
+            Err(_) if heard.elapsed() < SILENCE => continue,
+            Err(_) => bail!("the connection was interrupted"),
+        };
+        heard = Instant::now();
+        if buf.is_empty() {
             break;
         }
-        out.write_all(&buf[..n]).context("the file could not be written")?;
-        have += n as u64;
+        out.write_all(&buf).context("the file could not be written")?;
+        have += buf.len() as u64;
         if told.elapsed() > Duration::from_millis(100) {
             told = Instant::now();
             progress(have);
@@ -150,6 +189,47 @@ mod tests {
         let bad = File { sha256: "00", ..f };
         assert!(fetch(&bad, &to, &AtomicBool::new(false), &mut |_| {}).unwrap_err().to_string().contains("damaged"));
         assert!(!to.exists() && !to.with_extension("part").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_silent_connection_can_be_cancelled_and_gives_up() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/m", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut open = vec![];
+            for s in l.incoming().flatten() {
+                let mut s = s;
+                let _ = write!(s, "HTTP/1.1 206 Partial Content\r\ncontent-length: 1000\r\n\r\nabc");
+                open.push(s);
+            }
+        });
+        let dir = crate::store::tests::temp("silent");
+        let f = File { url: &url, size: 1000, sha256: "" };
+        let http = ureq::Agent::new_with_defaults();
+        let try_it = |cancel: bool| {
+            let began = Instant::now();
+            let e = piece(&http, &f, &dir.join("p"), 0, &AtomicBool::new(cancel), &mut |_| {}).unwrap_err();
+            (e.to_string(), began.elapsed())
+        };
+        fs::create_dir_all(&dir).unwrap();
+        let (e, t) = try_it(false);
+        assert!(e.contains("interrupted") && t < Duration::from_secs(5), "{e} {t:?}");
+        assert_eq!(try_it(true).0, "cancelled");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn removes_a_model_that_was_damaged_on_disk() {
+        let dir = crate::store::tests::temp("damaged");
+        fs::create_dir_all(&dir).unwrap();
+        let (to, no) = (dir.join("m.gguf"), AtomicBool::new(false));
+        fs::write(&to, b"good").unwrap();
+        let sum = hash(&to, &no).unwrap();
+        check(&to, &sum, &no).unwrap();
+        fs::write(&to, b"goop").unwrap();
+        assert!(check(&to, &sum, &no).unwrap_err().to_string().contains("damaged"));
+        assert!(!to.exists());
         fs::remove_dir_all(dir).unwrap();
     }
 }

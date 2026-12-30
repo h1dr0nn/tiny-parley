@@ -36,7 +36,7 @@ export function WindowButtons() {
   );
 }
 
-/** Menu, sidebar, back and forward: at the top left, whether the sidebar is there or not. */
+/** Menu, sidebar, back and forward: they stay at the top left, whether the sidebar is there or not. */
 export function Corner() {
   const { t, app, narrow, past, ahead, step } = useStore();
   return (
@@ -50,10 +50,8 @@ export function Corner() {
 }
 
 export function Toolbar({ children }: { children?: ReactNode }) {
-  const narrow = useStore((s) => s.narrow);
   return (
     <header className="toolbar" data-tauri-drag-region>
-      {narrow && <Corner />}
       {children}
     </header>
   );

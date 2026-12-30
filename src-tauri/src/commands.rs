@@ -151,6 +151,17 @@ pub fn pause(st: tauri::State<State>, id: String, paused: bool) {
     st.engine.pause(&id, paused);
 }
 
+/// Changes a source of a running recording; without one it is turned off.
+#[tauri::command(async)]
+pub fn set_source(st: tauri::State<State>, id: String, track: usize, source: Option<audio::Source>) -> Out<()> {
+    st.engine.set_source(&id, track, source).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn set_target(st: tauri::State<State>, id: String, target: Option<Lang>) -> Out<()> {
+    st.engine.set_target(&id, target).map_err(text)
+}
+
 fn done(r: anyhow::Result<Meeting>) -> Out<()> {
     r.map(drop).map_err(text)
 }
@@ -248,20 +259,24 @@ pub fn audio(st: tauri::State<State>, id: String) -> Option<PathBuf> {
 
 #[tauri::command(async)]
 pub fn save_settings(app: AppHandle, st: tauri::State<State>, settings: Settings) -> Out<()> {
+    // held throughout: two saves at once must not mix
+    let mut now = st.settings.lock();
     let folder = settings.folder.clone().unwrap_or_else(|| default_folder(&app));
     if folder != st.engine.store.root() {
-        if !st.engine.active().is_empty() || !st.engine.store.unfinished().is_empty() {
+        if !st.engine.active().is_empty() || !st.engine.store.unfinished().is_empty() || st.engine.is_busy() {
             return Err("recordings are in progress".into());
         }
         st.engine.store.set_root(&folder).map_err(text)?;
         app.asset_protocol_scope().allow_directory(&folder, true).map_err(text)?;
     }
-    *st.engine.ui.lock() = settings.lang();
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.set_theme(theme(settings.theme));
-    }
     settings.save(&st.settings_path).map_err(text)?;
-    *st.settings.lock() = settings;
+    *st.engine.ui.lock() = settings.lang();
+    let look = theme(settings.theme);
+    *now = settings;
+    drop(now);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_theme(look);
+    }
     Ok(())
 }
 

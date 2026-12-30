@@ -1,7 +1,7 @@
 # Plan
 
 Owners: **Claude** (lead: design, integration, checks), **Android agent** (Claude subagent, branch `android`), **agy** (cross-review of code, documents and data).
-A phase starts only when everything in the one before has passed.
+Where things stand is in HANDOFF.md. A phase starts only when everything in the one before has passed.
 
 ## Phase 1: Foundation
 
@@ -39,6 +39,7 @@ Goal: something that can be installed and trusted.
 | --- | --- | --- |
 | Interface: window frame, menu, settings, light and dark, English and Vietnamese | Claude | to verify in the app |
 | Cross-review of code, documents and data, at most 3 rounds | agy, fixes by Claude | in progress |
+| Changing sources and target language while recording | Claude | written, not tried |
 | Windows installer, and a run of the release build | Claude | to do |
 | README, CHANGELOG, licences | Claude | done, to review |
 

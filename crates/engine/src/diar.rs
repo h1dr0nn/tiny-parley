@@ -157,7 +157,7 @@ impl OnlineSpeakers {
             }
         };
         if let (Some(p), Some(s)) = (&print, speaker) {
-            add(&mut self.voices, s, p, audio.len() as f32);
+            add(&mut self.voices, s, p, end - start);
         }
         self.heard.push(Heard { id, start, end, speaker, print });
         speaker

@@ -8,7 +8,7 @@
 
 **One track per source.** A microphone and the computer's audio are recognised separately, so talking over each other loses nothing and the user is known without voice matching.
 
-**Local models through llama-server.** A separate process on a random port with a random key. A crash in it cannot take the recording down. Vulkan covers all graphics cards. One summary model runs at a time.
+**Local models through llama-server.** A separate process on a random port with a random key. A crash in it cannot take the recording down. Vulkan covers all graphics cards. One summary model runs at a time. The translation model may run beside it: making a summary wait for another conversation to end would be worse, and llama.cpp moves layers to the processor when the graphics card is full.
 
 **Audio is on disk at all times.** Tracks and a journal are written while recording. After a crash the next start finishes the recording.
 

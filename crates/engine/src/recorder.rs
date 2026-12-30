@@ -16,18 +16,18 @@ use crate::{
         mixer::{Decimator, Mixer},
     },
     diar::{Diarizer, OnlineSpeakers, rename, split},
-    export, llama,
+    download, export, llama,
     llm::{LOCAL_CONTEXT, Llm, Provider},
-    store::{Journal, Kind, Meeting, Segment, Speaker, Status, Store},
+    store::{Journal, Kind, Meeting, Segment, Speaker, Status, Store, translate_to},
     summary,
     translate::Translator,
 };
 use anyhow::{Context, Result, anyhow, bail};
-use crossbeam_channel::{Receiver, RecvTimeoutError, bounded, unbounded};
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, bounded, unbounded};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{
         Arc, Weak,
@@ -43,6 +43,9 @@ pub struct Start {
     pub title: String,
     pub lang: LangChoice,
     pub sources: Vec<Source>,
+    /// None: whatever is said is translated to the other language.
+    #[serde(default)]
+    pub target: LangChoice,
     #[serde(default)]
     pub terms: Vec<String>,
 }
@@ -61,6 +64,8 @@ pub enum Event {
     Speakers { speakers: Vec<Speaker>, changed: Vec<(u32, Option<String>)> },
     Lost { track: usize, reason: String },
     Restored { track: usize },
+    /// Something does not work, but recording goes on.
+    Problem { reason: String },
     /// The recording ended; these are the steps after it: "speakers", "translation", "audio", "documents".
     Progress { step: &'static str },
     /// Finished: read the recording again.
@@ -80,9 +85,16 @@ pub struct Paths {
     pub models: PathBuf,
     pub llama: PathBuf,
     /// The downloaded translation model.
-    pub translation_model: PathBuf,
+    pub translation_model: ModelFile,
     /// The downloaded model for summaries.
-    pub summary_model: PathBuf,
+    pub summary_model: ModelFile,
+}
+
+#[derive(Clone)]
+pub struct ModelFile {
+    pub path: PathBuf,
+    /// Empty: not checked (test tools).
+    pub sha256: String,
 }
 
 /// How to write a summary.
@@ -111,13 +123,56 @@ pub struct Engine {
     local: Mutex<()>,
     /// Summaries being written, with their cancel flags.
     writing: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    /// Documents are written by several threads.
+    documents: Mutex<()>,
+    /// Model files found intact since the app started.
+    checked: Mutex<HashSet<PathBuf>>,
+    /// The app is about to exit: unfinished work stays for the next start.
+    closing: AtomicBool,
 }
 
 struct Live {
     id: String,
-    stop: Arc<AtomicBool>,
+    stop: AtomicBool,
     paused: AtomicBool,
     thread: Mutex<Option<JoinHandle<()>>>,
+    /// The capture of every source; None for one that is turned off.
+    taps: Mutex<Vec<Option<Tap>>>,
+    tx: Sender<CaptureEvent>,
+}
+
+struct Tap {
+    stop: Arc<AtomicBool>,
+    thread: JoinHandle<()>,
+}
+
+impl Tap {
+    fn open(track: usize, source: Source, tx: Sender<CaptureEvent>) -> Result<Self> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = audio::start(track, source, tx, stop.clone())?;
+        Ok(Self { stop, thread })
+    }
+
+    fn close(self) {
+        self.stop.store(true, Ordering::Relaxed);
+        let _ = self.thread.join();
+    }
+}
+
+impl Live {
+    fn close_taps(&self) {
+        let taps: Vec<Tap> = self.taps.lock().drain(..).flatten().collect();
+        // all at once: each takes a moment to notice
+        taps.iter().for_each(|t| t.stop.store(true, Ordering::Relaxed));
+        taps.into_iter().for_each(Tap::close);
+    }
+
+    /// Every source ended by itself, which only happens when something is broken.
+    fn deaf(&self) -> bool {
+        // held while a source is being changed, which can take a while
+        let Some(taps) = self.taps.try_lock() else { return false };
+        taps.iter().any(Option::is_some) && taps.iter().flatten().all(|t| t.thread.is_finished())
+    }
 }
 
 impl Engine {
@@ -133,11 +188,14 @@ impl Engine {
             finishing: Mutex::default(),
             local: Mutex::default(),
             writing: Mutex::default(),
+            documents: Mutex::default(),
+            checked: Mutex::default(),
+            closing: AtomicBool::new(false),
         }))
     }
 
     pub fn can_translate(&self) -> bool {
-        self.paths.translation_model.is_file()
+        self.paths.translation_model.path.is_file()
     }
 
     pub fn active(&self) -> Vec<String> {
@@ -162,12 +220,22 @@ impl Engine {
         });
     }
 
+    /// Checks a model the first time it is used. It has to be read from disk then anyway.
+    fn intact(&self, m: &ModelFile, cancel: &AtomicBool) -> Result<()> {
+        if !m.sha256.is_empty() && !self.checked.lock().contains(&m.path) {
+            download::check(&m.path, &m.sha256, cancel)?;
+            self.checked.lock().insert(m.path.clone());
+        }
+        Ok(())
+    }
+
     fn translator(&self) -> Result<Arc<Translator>> {
         let mut t = self.translator.lock();
         if let Some(t) = t.upgrade() {
             return Ok(t);
         }
-        let new = Arc::new(Translator::start(&self.paths.llama, &self.paths.translation_model)?);
+        self.intact(&self.paths.translation_model, &self.closing)?;
+        let new = Arc::new(Translator::start(&self.paths.llama, &self.paths.translation_model.path)?);
         *t = Arc::downgrade(&new);
         Ok(new)
     }
@@ -199,6 +267,8 @@ impl Engine {
             duration: 0.0,
             lang: s.lang,
             sources: s.sources.clone(),
+            off: vec![],
+            target: s.target,
             terms: s.terms.iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
             speakers: vec![],
             segments: vec![],
@@ -209,48 +279,54 @@ impl Engine {
         };
 
         // open the devices first: nothing is created when one of them fails
-        let stop = Arc::new(AtomicBool::new(false));
         let (tx, rx) = unbounded();
-        let mut captures = vec![];
+        let mut taps = vec![];
         for (i, src) in s.sources.iter().enumerate() {
-            match audio::start(i, src.clone(), tx.clone(), stop.clone()) {
-                Ok(h) => captures.push(h),
+            match Tap::open(i, src.clone(), tx.clone()) {
+                Ok(t) => taps.push(Some(t)),
                 Err(e) => {
-                    stop.store(true, Ordering::Relaxed);
+                    taps.into_iter().flatten().for_each(Tap::close);
                     return Err(e);
                 }
             }
         }
-        drop(tx);
+        let live = Arc::new(Live {
+            id: m.id.clone(),
+            stop: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
+            thread: Mutex::default(),
+            taps: Mutex::new(taps),
+            tx,
+        });
         let dir = match self.store.create(m.clone()) {
             Ok(d) => d,
             Err(e) => {
-                stop.store(true, Ordering::Relaxed);
+                live.close_taps();
                 return Err(e);
             }
         };
-        let live = Arc::new(Live {
-            id: m.id.clone(),
-            stop,
-            paused: AtomicBool::new(false),
-            thread: Mutex::default(),
-        });
         self.live.lock().push(live.clone());
         let (e, l, meeting) = (self.clone(), live.clone(), m.clone());
-        *live.thread.lock() = Some(std::thread::Builder::new().name("recording".into()).spawn(move || {
+        let spawned = std::thread::Builder::new().name("recording".into()).spawn(move || {
             let awake = crate::awake::Awake::hold();
             let r = e.record(&l, &meeting, &dir, asr, rx);
             l.stop.store(true, Ordering::Relaxed);
-            for c in captures {
-                let _ = c.join();
-            }
+            l.close_taps();
             e.live.lock().retain(|x| x.id != l.id);
             if let Err(err) = r {
                 log::error!("recording: {err:#}");
             }
             e.finish(&l.id);
             drop(awake);
-        })?);
+        });
+        match spawned {
+            Ok(t) => *live.thread.lock() = Some(t),
+            Err(e) => {
+                live.close_taps();
+                self.live.lock().retain(|x| x.id != live.id);
+                return Err(e.into());
+            }
+        }
         Ok(m)
     }
 
@@ -266,8 +342,56 @@ impl Engine {
         }
     }
 
+    /// Changes where a track of a running recording listens, or turns it off with None. A microphone stays a
+    /// microphone: the tracks are told apart by it.
+    pub fn set_source(&self, id: &str, track: usize, source: Option<Source>) -> Result<()> {
+        let live = self.live.lock().iter().find(|l| l.id == id).cloned().context("the recording has ended")?;
+        let was = self.store.read(id, |m| m.sources.get(track).cloned()).flatten().context("no such source")?;
+        if source.as_ref().is_some_and(|s| s.is_mic() != was.is_mic()) {
+            bail!("a microphone and computer audio cannot be swapped");
+        }
+        let mut taps = live.taps.lock();
+        if live.stop.load(Ordering::Relaxed) || taps.len() <= track {
+            bail!("the recording has ended");
+        }
+        let old = taps[track].take();
+        let on = old.is_some();
+        old.into_iter().for_each(Tap::close);
+        if let Some(s) = &source {
+            match Tap::open(track, s.clone(), live.tx.clone()) {
+                Ok(t) => taps[track] = Some(t),
+                Err(e) => {
+                    if on {
+                        taps[track] = Tap::open(track, was, live.tx.clone()).ok();
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        drop(taps);
+        self.store.update(id, |m| {
+            m.off.retain(|t| *t != track);
+            match source {
+                Some(s) => m.sources[track] = s,
+                None => m.off.push(track),
+            }
+        })?;
+        // a warning about the old one no longer applies
+        (self.emit)(id, Event::Restored { track });
+        Ok(())
+    }
+
+    /// Sentences from now on are translated to `target`.
+    pub fn set_target(&self, id: &str, target: LangChoice) -> Result<()> {
+        self.store.update(id, |m| m.target = target).map(drop)
+    }
+
     /// Stops everything and waits until the audio is safe on disk. For app exit; documents are made at next start.
     pub fn shut_down(&self) {
+        self.closing.store(true, Ordering::Relaxed);
+        for cancel in self.writing.lock().values() {
+            cancel.store(true, Ordering::Relaxed);
+        }
         let live: Vec<_> = self.live.lock().clone();
         for l in &live {
             l.stop.store(true, Ordering::Relaxed);
@@ -276,6 +400,8 @@ impl Engine {
         while !self.live.lock().is_empty() && began.elapsed() < Duration::from_secs(8) {
             std::thread::sleep(Duration::from_millis(50));
         }
+        // only Windows ends them with this process
+        llama::stop_all();
     }
 
     fn record(
@@ -483,9 +609,7 @@ impl Engine {
                 let mut events = vec![];
                 match rx.recv_timeout(Duration::from_millis(20)) {
                     Ok(e) => events.push(e),
-                    Err(RecvTimeoutError::Timeout) => {}
-                    // the sources may see the stop before this loop does
-                    Err(RecvTimeoutError::Disconnected) if !live.stop.load(Ordering::Relaxed) => break Err(anyhow!("all audio sources closed")),
+                    Err(_) if !live.stop.load(Ordering::Relaxed) && live.deaf() => break Err(anyhow!("all audio sources closed")),
                     Err(_) => {}
                 }
                 events.extend(rx.try_iter());
@@ -558,6 +682,9 @@ impl Engine {
             Ok(t) => t,
             Err(e) => {
                 log::error!("translation: {e:#}");
+                let reason = format!("{e:#}");
+                self.store.update_live(id, |m| m.problem = Some(reason.clone()));
+                emit(Event::Problem { reason });
                 return;
             }
         };
@@ -591,9 +718,11 @@ impl Engine {
                 take(j, &mut partial);
             }
             // finished sentences first; the live line only when there is time
+            let to = |lang| self.store.read(id, |m| m.translate_to(lang)).flatten();
             if let Some((_, seg, lang, text)) = queue.pop_front() {
-                match tr.translate(&text, lang.other(), &recent) {
-                    Ok(t) => {
+                match to(lang).map(|to| tr.translate(&text, to, &recent)).transpose() {
+                    Ok(None) => {}
+                    Ok(Some(t)) => {
                         self.store.update_live(id, |m| {
                             if let Some(s) = m.segments.iter_mut().find(|s| s.id == seg) {
                                 s.translation = Some(t.clone());
@@ -609,7 +738,8 @@ impl Engine {
                 }
             } else if let Some((track, lang, text)) = partial.take()
                 && text.split(' ').count() >= 3
-                && let Ok(t) = tr.translate(&text, lang.other(), &[])
+                && let Some(to) = to(lang)
+                && let Ok(t) = tr.translate(&text, to, &[])
             {
                 emit(Event::PartialTranslation { track, text: t });
             }
@@ -619,9 +749,14 @@ impl Engine {
     /// Turns the raw recording into its final form. Also used for recordings a crash left behind.
     pub fn finish(self: &Arc<Self>, id: &str) {
         let _one = self.finishing.lock();
+        if self.closing.load(Ordering::Relaxed) {
+            return;
+        }
         let emit = |e: Event| (self.emit)(id, e);
         match self.finish_steps(id, &emit) {
             Ok(()) => emit(Event::Ready),
+            // done again from the beginning at the next start
+            Err(_) if self.closing.load(Ordering::Relaxed) => {}
             Err(e) => {
                 log::error!("finish {id}: {e:#}");
                 let reason = format!("{e:#}");
@@ -648,9 +783,8 @@ impl Engine {
     fn finish_steps(&self, id: &str, emit: &dyn Fn(Event)) -> Result<()> {
         let dir = self.store.dir(id).context("recording not found")?;
         let mut m = self.store.get(id).context("recording not found")?;
-        if m.segments.is_empty() {
-            m.segments = Journal::read(&dir);
-        }
+        // after a crash the journal knows more than the last save
+        m.recover(Journal::read(&dir));
         let mix = dir.join("data/mix.wav");
         if m.duration == 0.0 && let Ok(r) = hound::WavReader::open(&mix) {
             m.duration = r.duration() as f32 / HI as f32;
@@ -673,13 +807,22 @@ impl Engine {
             }
         })?;
 
-        if m.kind == Kind::Translate && m.segments.iter().any(|s| s.translation.is_none()) && self.can_translate() {
+        // saved with their final speakers, and sometimes cut in two: the journal must not bring the old ones back
+        let _ = std::fs::remove_file(dir.join(Journal::FILE));
+
+        if m.kind == Kind::Translate && m.segments.iter().any(|s| s.translation.is_none() && m.translate_to(s.lang).is_some()) && self.can_translate() {
             emit(Event::Progress { step: "translation" });
-            let tr = self.translator()?;
+            // without translations the recording is still worth finishing
+            let tr = self.translator().inspect_err(|e| m.problem = Some(format!("{e:#}"))).ok();
+            let problem = m.problem.clone();
             let mut before: Vec<String> = vec![];
+            let target = m.target;
             for s in &mut m.segments {
-                if s.translation.is_none() {
-                    s.translation = tr.translate(&s.text, s.lang.other(), &before).ok();
+                if self.closing.load(Ordering::Relaxed) {
+                    bail!("the app is closing");
+                }
+                if s.translation.is_none() && let Some(to) = translate_to(target, s.lang) {
+                    s.translation = tr.as_ref().and_then(|t| t.translate(&s.text, to, &before).ok());
                 }
                 before.push(s.text.clone());
                 if before.len() > 2 {
@@ -687,7 +830,10 @@ impl Engine {
                 }
             }
             let segments = std::mem::take(&mut m.segments);
-            self.store.update(id, |now| now.segments = segments)?;
+            self.store.update(id, |now| {
+                now.segments = segments;
+                now.problem = problem;
+            })?;
         }
 
         let ui = *self.ui.lock();
@@ -698,7 +844,10 @@ impl Engine {
             }
             emit(Event::Progress { step: "audio" });
             let out = dir.join(export::names(ui, m.kind).0);
-            to_m4a(&mix, &out).context("the audio file could not be created")?;
+            // stopped at once: there is nothing to encode
+            if m.duration > 0.0 && hound::WavReader::open(&mix).is_ok_and(|r| r.duration() > 0) {
+                to_m4a(&mix, &out).context("the audio file could not be created")?;
+            }
         }
         emit(Event::Progress { step: "documents" });
         self.store.update(id, |m| m.status = Status::Ready)?;
@@ -809,7 +958,8 @@ impl Engine {
         }
         // kept until the summary is done
         let _server = if llm.provider == Provider::Local {
-            let s = llama::Server::start(&self.paths.llama, &self.paths.summary_model, LOCAL_CONTEXT, cancel)?;
+            self.intact(&self.paths.summary_model, cancel)?;
+            let s = llama::Server::start(&self.paths.llama, &self.paths.summary_model.path, LOCAL_CONTEXT, cancel)?;
             llm.base_url = format!("{}/v1", s.url);
             llm.key = s.key.clone();
             llm.model = "local".into();
@@ -931,12 +1081,18 @@ impl Engine {
         self.store.trash(id)
     }
 
+    /// Whether any summary is being written.
+    pub fn is_busy(&self) -> bool {
+        !self.writing.lock().is_empty()
+    }
+
     /// Transcript and summary documents, rewritten after every change.
     pub fn write_documents(&self, id: &str) -> Result<()> {
         let (m, dir) = self.store.get(id).zip(self.store.dir(id)).context("recording not found")?;
         if m.status != Status::Ready {
             return Ok(());
         }
+        let _one = self.documents.lock();
         let ui = *self.ui.lock();
         let (_, transcript, summary) = export::names(ui, m.kind);
         if !m.segments.is_empty() {

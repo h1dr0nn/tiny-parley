@@ -40,6 +40,9 @@ export interface Meeting {
   duration: number;
   lang: Lang | null;
   sources: Source[];
+  /** Places in `sources` that are turned off. */
+  off: number[];
+  target: Lang | null;
   terms: string[];
   speakers: Speaker[];
   segments: Segment[];
@@ -114,6 +117,7 @@ export interface Start {
   title: string;
   lang: Lang | null;
   sources: Source[];
+  target: Lang | null;
   terms: string[];
 }
 
@@ -127,6 +131,7 @@ export type EngineEvent =
   | { type: "lost"; track: number; reason: string }
   | { type: "restored"; track: number }
   | { type: "progress"; step: "speakers" | "translation" | "audio" | "documents" }
+  | { type: "problem"; reason: string }
   | { type: "ready" }
   | { type: "failed"; reason: string }
   | { type: "writing"; text: string }
@@ -139,6 +144,8 @@ export const api = {
   get: (id: string) => invoke<Opened>("get", { id }),
   start: (options: Start) => invoke<Meeting>("start", { options }),
   stop: (id: string) => invoke<void>("stop", { id }),
+  setSource: (id: string, track: number, source: Source | null) => invoke<void>("set_source", { id, track, source }),
+  setTarget: (id: string, target: Lang | null) => invoke<void>("set_target", { id, target }),
   pause: (id: string, paused: boolean) => invoke<void>("pause", { id, paused }),
   setTitle: (id: string, title: string) => invoke<void>("set_title", { id, title }),
   nameSpeaker: (id: string, key: string, name: string) => invoke<void>("name_speaker", { id, key, name }),

@@ -29,6 +29,8 @@ struct Track {
 
 pub struct Mixer {
     tracks: Vec<Track>,
+    mics: Vec<bool>,
+    /// The microphone whose echo is removed: the first one.
     mic: Option<usize>,
     apm: Option<AudioProcessing>,
     start: Instant,
@@ -53,6 +55,7 @@ impl Mixer {
         });
         Self {
             tracks: mics.iter().map(|_| Track { buf: VecDeque::new(), sent: 0, level: 0.0 }).collect(),
+            mics: mics.to_vec(),
             mic,
             apm,
             start: Instant::now(),
@@ -113,7 +116,8 @@ impl Mixer {
             if let (Some(mic), Some(apm)) = (self.mic, self.apm.as_mut()) {
                 let mut far = vec![0.0; FRAME];
                 for (i, f) in out.iter().enumerate() {
-                    if i != mic {
+                    // another microphone hears the same room, not the loudspeakers' signal
+                    if !self.mics[i] {
                         far.iter_mut().zip(f).for_each(|(a, b)| *a += b);
                     }
                 }

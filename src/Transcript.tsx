@@ -1,5 +1,5 @@
 import { type ReactNode, memo, useEffect, useRef, useState } from "react";
-import { type Opened, type Segment, api } from "./api";
+import { type Lang, type Opened, type Segment, api } from "./api";
 import { Icon } from "./icons";
 import { clock } from "./i18n";
 import { type Live, speakerColor, speakerName, useStore } from "./store";
@@ -70,11 +70,18 @@ function Editor({ m, s, onClose }: { m: Opened; s: Segment; onClose: () => void 
       {m.kind === "translate" && <TextArea label={t.translated} rows={rows} value={tr} onChange={setTr} />}
       <div className="seg-edit-actions">
         <Button onClick={onClose}>{t.cancel}</Button>
-        <Button kind="primary" onClick={() => void run(api.editSegment(m.id, s.id, text, tr || null)).then(reload).then(onClose)}>{t.save}</Button>
+        <Button kind="primary" onClick={() => void run(api.editSegment(m.id, s.id, text, tr || null)).then(async (ok) => {
+            if (!ok) return;
+            await reload();
+            onClose();
+          })}>{t.save}</Button>
       </div>
     </div>
   );
 }
+
+/** The language something said in `lang` is translated to; null when it needs none. */
+const into = (m: Opened, lang: Lang): Lang | null => (m.target ? (m.target === lang ? null : m.target) : lang === "vi" ? "en" : "vi");
 
 const Line = memo(function Line({ m, s, on, onSeek }: { m: Opened; s: Segment; on: boolean; onSeek?: (t: number) => void }) {
   const { t, run, reload } = useStore();
@@ -94,7 +101,7 @@ const Line = memo(function Line({ m, s, on, onSeek }: { m: Opened; s: Segment; o
   return (
     <div className="line" data-on={on || undefined}>
       <p lang={s.lang} onClick={onSeek && (() => !window.getSelection()?.toString() && onSeek(s.start))}>{s.text}</p>
-      {m.kind === "translate" && <p lang={s.lang === "vi" ? "en" : "vi"} className="tr">{s.translation ?? (m.status === "ready" ? "" : "…")}</p>}
+      {m.kind === "translate" && <p lang={into(m, s.lang) ?? undefined} className="tr">{s.translation ?? (m.status === "ready" || !into(m, s.lang) ? "" : "…")}</p>}
       {m.status === "ready" && (
         <span className="line-actions">
           <MenuButton icon="people" label={t.saidBy} items={who} align="end" />
@@ -135,7 +142,7 @@ export function Transcript({ m, time, onSeek, live, tail }: { m: Opened; time?: 
         <section key={`p${track}`} className="partial">
           <div className="line">
             <p lang={p.lang}>{p.text}</p>
-            {m.kind === "translate" && <p className="tr">{p.translation || "…"}</p>}
+            {m.kind === "translate" && <p className="tr">{p.translation || (into(m, p.lang) ? "…" : "")}</p>}
           </div>
         </section>
       ))}

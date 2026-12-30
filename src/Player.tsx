@@ -15,8 +15,8 @@ export interface Playback {
   setRate: (r: number) => void;
 }
 
-/** Plays the recording's file. `active`: the file exists. */
-export function usePlayback(id: string, active: boolean): Playback {
+/** Plays the recording's file. `folder`: where it is, which changes with the title. */
+export function usePlayback(id: string, folder: string | null): Playback {
   const audio = useRef<HTMLAudioElement | null>(null);
   const [ready, setReady] = useState(false);
   const [time, setTime] = useState(0);
@@ -24,7 +24,7 @@ export function usePlayback(id: string, active: boolean): Playback {
   const [rate, setRate] = useState(1);
 
   useEffect(() => {
-    if (!active) return;
+    if (!folder) return;
     let gone = false;
     let frame = 0;
     const a = new Audio();
@@ -54,7 +54,7 @@ export function usePlayback(id: string, active: boolean): Playback {
       setReady(false);
       setPlaying(false);
     };
-  }, [id, active]);
+  }, [id, folder]);
 
   return {
     ready,

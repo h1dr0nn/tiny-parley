@@ -1,17 +1,37 @@
 //! A llama.cpp server on this computer, reachable only from this process, that lives as long as somebody uses it.
 
 use crate::llm::quiet;
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
+use parking_lot::Mutex;
 use std::{
     net::TcpListener,
     path::Path,
     process::{Child, Command, Stdio},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
+/// Servers that are running, to end them when the app exits.
+static RUNNING: Mutex<Vec<Weak<Mutex<Child>>>> = Mutex::new(vec![]);
+
+/// Ends every server at once. Requests to them fail.
+pub fn stop_all() {
+    for c in RUNNING.lock().drain(..).filter_map(|c| c.upgrade()) {
+        end(&c);
+    }
+}
+
+fn end(child: &Mutex<Child>) {
+    let mut c = child.lock();
+    let _ = c.kill();
+    let _ = c.wait();
+}
+
 pub struct Server {
-    child: Child,
+    child: Arc<Mutex<Child>>,
     pub url: String,
     pub key: String,
     #[cfg(windows)]
@@ -22,11 +42,9 @@ impl Server {
     /// `folder`: where llama.cpp is; `model`: the GGUF file; `context`: tokens.
     pub fn start(folder: &Path, model: &Path, context: u32, cancel: &AtomicBool) -> Result<Self> {
         let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
-        let key: String = {
-            use std::hash::{BuildHasher, Hasher};
-            let r = || std::collections::hash_map::RandomState::new().build_hasher().finish();
-            format!("{:016x}{:016x}", r(), r())
-        };
+        let mut key = [0; 16];
+        getrandom::fill(&mut key).map_err(|e| anyhow!("no random numbers: {e}"))?;
+        let key: String = key.iter().map(|b| format!("{b:02x}")).collect();
         let exe = folder.join(if cfg!(windows) { "llama-server.exe" } else { "llama-server" });
         let mut cmd = Command::new(&exe);
         cmd.arg("-m")
@@ -42,7 +60,13 @@ impl Server {
         let child = cmd.spawn().with_context(|| exe.display().to_string())?;
         #[cfg(windows)]
         let _job = job::Job::hold(&child);
-        let mut s = Self {
+        let child = Arc::new(Mutex::new(child));
+        {
+            let mut r = RUNNING.lock();
+            r.retain(|c| c.strong_count() > 0);
+            r.push(Arc::downgrade(&child));
+        }
+        let s = Self {
             child,
             url: format!("http://127.0.0.1:{port}"),
             key,
@@ -52,7 +76,7 @@ impl Server {
         let http = agent(Duration::from_secs(5));
         let began = Instant::now();
         while http.get(format!("{}/health", s.url)).call().is_err() {
-            if let Some(code) = s.child.try_wait()? {
+            if let Some(code) = s.child.lock().try_wait()? {
                 bail!("the local model engine stopped ({code})");
             }
             if cancel.load(Ordering::Relaxed) {
@@ -74,8 +98,7 @@ pub fn agent(timeout: Duration) -> ureq::Agent {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        end(&self.child);
     }
 }
 

@@ -80,7 +80,11 @@ export function Summary({ m, onSeek, edit, setEdit }: { m: Opened; onSeek: (t: n
         <TextArea autoFocus label={t.editSummary} rows={24} value={text} onChange={setText} />
         <div className="seg-edit-actions">
           <Button onClick={() => setEdit(false)}>{t.cancel}</Button>
-          <Button kind="primary" onClick={() => void run(api.editSummary(m.id, text)).then(reload).then(() => setEdit(false))}>{t.save}</Button>
+          <Button kind="primary" onClick={() => void run(api.editSummary(m.id, text)).then(async (ok) => {
+              if (!ok) return;
+              await reload();
+              setEdit(false);
+            })}>{t.save}</Button>
         </div>
       </div>
     );

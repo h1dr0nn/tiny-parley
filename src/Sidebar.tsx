@@ -1,9 +1,9 @@
-import { useRef } from "react";
-import type { Entry, Kind } from "./api";
-import { Corner } from "./Frame";
+import { useRef, useState } from "react";
+import { type Entry, type Kind, api } from "./api";
 import { Icon, type IconName } from "./icons";
 import { type Text, clock, length } from "./i18n";
-import { useStore } from "./store";
+import { askTrash, useStore } from "./store";
+import { ContextMenu, type Item, MenuButton } from "./ui";
 
 function day(e: Entry, t: Text, lang: string): string {
   const start = new Date();
@@ -17,32 +17,77 @@ function day(e: Entry, t: Text, lang: string): string {
 }
 
 function Line({ e }: { e: Entry }) {
-  const { t, page, go, app } = useStore();
+  const { t, page, go, app, run, reload } = useStore();
   // only the clock: the rest of a live recording changes 12 times a second
   const elapsed = useStore((s) => Math.floor(s.live[e.id]?.elapsed ?? 0));
   const on = page.name === "recording" && page.id === e.id;
   const d = new Date(e.started);
   const recent = Date.now() - e.started < 8 * 86_400_000;
   const when = d.toLocaleString(app?.lang, recent ? { hour: "2-digit", minute: "2-digit", hour12: false } : { day: "numeric", month: "numeric" });
+  const [name, setName] = useState<string | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const box = useRef<HTMLButtonElement>(null);
+  const rename = () => setName(e.title);
+  const saved = () => {
+    const title = name?.trim();
+    if (!title || title === e.title) return setName(null);
+    void run(api.setTitle(e.id, title)).then(reload).then(() => setName(null));
+  };
+  const items: Item[] = [
+    { label: t.rename, icon: "pencil", hint: "F2", onClick: rename },
+    { label: t.openFolder, icon: "folder", onClick: () => void run(api.reveal(e.id)) },
+    "line",
+    { label: t.trash, icon: "trash", danger: true, disabled: e.status !== "ready", onClick: () => askTrash(e.id) },
+  ];
+  const sub =
+    e.status === "recording" ? (
+      <span className="entry-sub rec"><i />{t.recordingNow} {clock(elapsed)}</span>
+    ) : e.status === "processing" ? (
+      <span className="entry-sub">{t.processing}…</span>
+    ) : (
+      <span className="entry-sub">
+        {when} · {length(e.duration, t)}
+      </span>
+    );
+  if (name != null)
+    return (
+      <div className="entry renaming">
+        <input value={name} aria-label={t.rename} spellCheck={false} autoFocus onFocus={(x) => x.currentTarget.select()} onChange={(x) => setName(x.target.value)} onBlur={saved}
+          onKeyDown={(x) => {
+            if (x.key === "Enter" && !x.nativeEvent.isComposing) x.currentTarget.blur();
+            if (x.key === "Escape") setName(null);
+          }}
+        />
+        {sub}
+      </div>
+    );
   return (
-    <button type="button" className="entry" aria-current={on || undefined} onClick={() => go({ name: "recording", id: e.id })}>
-      <span className="entry-title">{e.title}</span>
-      {e.status === "recording" ? (
-        <span className="entry-sub rec"><i />{t.recordingNow} {clock(elapsed)}</span>
-      ) : e.status === "processing" ? (
-        <span className="entry-sub">{t.processing}…</span>
-      ) : (
-        <span className="entry-sub">
-          {when} · {length(e.duration, t)}
-        </span>
-      )}
-      {e.snippet && <span className="entry-snippet">{e.snippet}</span>}
-    </button>
+    <div className="entry-row" data-open={at != null || undefined}
+      onContextMenu={(x) => {
+        if ((x.target as Element).closest(".popover")) return;
+        // the menu key has no pointer
+        const r = box.current!.getBoundingClientRect();
+        setAt(x.clientX || x.clientY ? { x: x.clientX, y: x.clientY } : { x: r.left + 20, y: r.bottom });
+      }}
+      onKeyDown={(x) => {
+        if (x.target !== box.current) return;
+        if (x.key === "F2") rename();
+        if (x.key === "Delete" && e.status === "ready") askTrash(e.id);
+      }}
+    >
+      <button type="button" className="entry" ref={box} aria-current={on || undefined} onClick={() => go({ name: "recording", id: e.id })} onDoubleClick={rename}>
+        <span className="entry-title">{e.title}</span>
+        {sub}
+        {e.snippet && <span className="entry-snippet">{e.snippet}</span>}
+      </button>
+      <span className="entry-more"><MenuButton icon="more" label={t.more} items={items} /></span>
+      {at && <ContextMenu at={at} items={items} onClose={() => setAt(null)} />}
+    </div>
   );
 }
 
 export function Sidebar() {
-  const { t, app, page, go, entries, filter, query, find } = useStore();
+  const { t, app, page, go, entries, filter, query, find, narrow } = useStore();
   const search = useRef<HTMLInputElement>(null);
   const shown = entries.filter((e) => !filter || e.kind === filter);
   const groups = new Map<string, Entry[]>();
@@ -57,10 +102,8 @@ export function Sidebar() {
   ];
   const count = (k: Kind | null) => entries.filter((e) => !k || e.kind === k).length;
   return (
-    <aside className="sidebar">
-      <div className="sidebar-top" data-tauri-drag-region>
-        <Corner />
-      </div>
+    <aside className="sidebar" inert={narrow}>
+      <div className="sidebar-top" data-tauri-drag-region />
       <button type="button" className="side-row new" aria-current={page.name === "new" || undefined} onClick={() => go({ name: "new" })}>
         <Icon name="plus" size={17} />
         <span className="grow">{t.newRecording}</span>

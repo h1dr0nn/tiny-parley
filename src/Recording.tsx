@@ -1,12 +1,12 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type Opened, api } from "./api";
+import { type Opened, type Source, api } from "./api";
 import { Toolbar } from "./Frame";
 import { Icon, PauseIcon } from "./icons";
 import { clock, explain, length } from "./i18n";
-import { sourceName } from "./New";
+import { same, sourceIcon, sourceItems, sourceName, targets, useSources } from "./New";
 import { Player, usePlayback } from "./Player";
-import { type Live, speakerName, useStore } from "./store";
+import { type Live, askTrash, speakerName, useStore } from "./store";
 import { Rewrite, Summary } from "./Summary";
 import { Follow, SpeakerChip, Transcript } from "./Transcript";
 import { Empty, type Item, MenuButton, Segmented, Spinner } from "./ui";
@@ -58,7 +58,7 @@ function LiveBar({ m, live }: { m: Opened; live: Live | undefined }) {
           {m.sources.map((s, i) => (
             <span key={i} className="track">
               <Meter history={live?.history[i] ?? []} lost={!!live?.lost[i]} />
-              <small>{live?.lost[i] ? t.lost : sourceName(s, t)}</small>
+              <small>{m.off.includes(i) ? t.off : live?.lost[i] ? t.lost : sourceName(s, t)}</small>
             </span>
           ))}
         </div>
@@ -69,6 +69,45 @@ function LiveBar({ m, live }: { m: Opened; live: Live | undefined }) {
           <i />{t.stop}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Changes what is listened to and the language of the translation without stopping. */
+function Quick({ m }: { m: Opened }) {
+  const { t, app, run, reload } = useStore();
+  const found = useSources();
+  const [busy, setBusy] = useState<number | null>(null);
+  const change = (track: number, s: Source | null) => {
+    setBusy(track);
+    void run(api.setSource(m.id, track, s)).then(reload).then(() => setBusy(null));
+  };
+  return (
+    <div className="quick">
+      {m.sources.map((s, i) => {
+        const off = m.off.includes(i);
+        const mic = s.type === "mic" || (s.type === "file" && s.mic);
+        const items = (): Item[] => {
+          const all = sourceItems(t, !!app?.perApp, found, (x) => !off && same(x, s), (x) => change(i, x));
+          return [...(mic ? all.mics : all.computer), "line", { label: t.off, checked: off, onClick: () => change(i, off ? s : null) }];
+        };
+        return (
+          <MenuButton key={i} checks className="quick-btn" label={mic ? t.microphone : t.computer} items={items} onOpen={found.look} disabled={busy != null}>
+            {busy === i ? <Spinner /> : <Icon name={sourceIcon[s.type]} size={16} />}
+            <span className="grow" data-off={off || undefined}>{off ? t.off : sourceName(s, t, found.mics)}</span>
+            <Icon name="chevrons" size={13} />
+          </MenuButton>
+        );
+      })}
+      <span className="grow" />
+      {m.kind === "translate" && (
+        <MenuButton checks align="end" className="quick-btn" label={t.target}
+          items={targets(t).map((x) => ({ label: x.label, checked: (m.target ?? "auto") === x.value, onClick: () => void run(api.setTarget(m.id, x.value === "auto" ? null : x.value)).then(reload) }))}>
+          <Icon name="translate" size={16} />
+          <span className="grow">{targets(t).find((x) => x.value === (m.target ?? "auto"))?.label}</span>
+          <Icon name="chevrons" size={13} />
+        </MenuButton>
+      )}
     </div>
   );
 }
@@ -89,6 +128,7 @@ function Running({ m }: { m: Opened }) {
       </Toolbar>
       <Follow on={recording}>
         <div className="page">
+          {recording && <Quick m={m} />}
           {!recording && (
             <div className="working">
               <Spinner />
@@ -108,13 +148,13 @@ function Running({ m }: { m: Opened }) {
 }
 
 function Finished({ m }: { m: Opened }) {
-  const { t, app, run, go, refresh, tell } = useStore();
+  const { t, app, run, tell } = useStore();
   const writing = useStore((s) => m.writing || s.drafts[m.id] != null);
   const [tab, setTab] = useState<"summary" | "transcript">(m.summary || writing || app?.canSummarize ? "summary" : "transcript");
   const [edit, setEdit] = useState(false);
   const [rewrite, setRewrite] = useState(false);
   const more = useRef<HTMLSpanElement>(null);
-  const player = usePlayback(m.id, true);
+  const player = usePlayback(m.id, m.folder);
   const seek = (x: number) => player.seek(x, true);
 
   const talk = useMemo(() => {
@@ -145,7 +185,7 @@ function Finished({ m }: { m: Opened }) {
           "line",
         ] as Item[])
       : []),
-    { label: t.exportAudio, hint: "m4a", onClick: () => void put("audio", "m4a") },
+    { label: t.exportAudio, hint: "m4a", onClick: () => void api.audio(m.id).then((p) => put("audio", p?.split(".").pop() ?? "m4a")) },
   ];
   const copy = () => {
     const text = tab === "summary" && m.summary ? m.summary : m.segments.map((s) => `[${clock(s.start)}] ${speakerName(m, s.speaker, t)}: ${s.text}${s.translation ? `\n${s.translation}` : ""}`).join("\n");
@@ -164,20 +204,7 @@ function Finished({ m }: { m: Opened }) {
       icon: "trash",
       danger: true,
       disabled: writing,
-      onClick: () =>
-        useStore.setState({
-          ask: {
-            title: t.trashAsk,
-            text: t.trashHint,
-            ok: t.trash,
-            danger: true,
-            run: () => {
-              // the file must not be open in the player when it is moved
-              go({ name: "new" });
-              window.setTimeout(() => void run(api.trash(m.id)).then(refresh), 150);
-            },
-          },
-        }),
+      onClick: () => askTrash(m.id),
     },
   ];
 

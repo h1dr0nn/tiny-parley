@@ -19,7 +19,8 @@ fn main() {
         }
         e => println!("    {}", format!("{e:?}").chars().take(220).collect::<String>()),
     });
-    let paths = Paths { models: a[1].clone().into(), llama: a[2].clone().into(), translation_model: a[3].clone().into(), summary_model: std::env::var("SUMMARY").unwrap_or_default().into() };
+    let file = |p: &str| ModelFile { path: p.into(), sha256: String::new() };
+    let paths = Paths { models: a[1].clone().into(), llama: a[2].clone().into(), translation_model: file(&a[3]), summary_model: file(&std::env::var("SUMMARY").unwrap_or_default()) };
     let e = Engine::new(a[4].as_ref(), paths, Lang::Vi, emit).unwrap();
     let mut sources = vec![];
     let mut secs = 0f32;
@@ -29,7 +30,7 @@ fn main() {
         sources.push(Source::File { path: f.clone(), mic: i == 0 });
     }
     let kind = if a[5] == "translate" { Kind::Translate } else { Kind::Meeting };
-    let m = e.start(Start { kind, title: String::new(), lang: None, sources, terms: vec![] }).unwrap();
+    let m = e.start(Start { kind, title: String::new(), lang: None, sources, target: None, terms: vec![] }).unwrap();
     std::thread::sleep(Duration::from_secs_f32(secs + 1.5));
     println!("--- stop");
     let t = std::time::Instant::now();
