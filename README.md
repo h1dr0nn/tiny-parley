@@ -3,7 +3,7 @@
 Records conversations, marks who said what, translates them live and writes the summary, on your own device.
 
 - **Meeting**: a live transcript with each speaker marked. Afterwards an AI writes the minutes.
-- **Translation**: every sentence appears with its translation as it is spoken.
+- **Translation**: the conversation as it is spoken, next to all of it in English, in Vietnamese or in both.
 - Records several sources at once: microphones, everything the computer plays, or single apps such as Zoom or a browser.
 - Several recordings can run at the same time.
 
@@ -26,8 +26,8 @@ File names follow the interface language. The app also exports Markdown, plain t
 ## Status
 
 - Windows 11: works. Windows 10 should, but has not been tried.
-- macOS 14.6 on Apple silicon: written, not tested yet.
-- Android: in progress.
+- macOS 14.6 or later on Apple silicon: works.
+- Android: in testing.
 - Spoken languages so far: Vietnamese and English. TinyASR has models for 75.
 
 ## Requirements
@@ -37,7 +37,7 @@ File names follow the interface language. The app also exports Markdown, plain t
 
 ## Building
 
-Needs Rust 1.101, Node 24, pnpm and, on Windows, the Visual Studio C++ build tools.
+Needs Rust 1.101, Node 24 and pnpm. [Development](docs/DEVELOPMENT.md) has the details for each system, and the tests.
 
 ```
 pnpm install
@@ -46,19 +46,15 @@ pnpm tauri dev
 pnpm tauri build
 ```
 
-Tests: `cargo test -p engine --lib`, `cargo test -p tiny-parley`, `pnpm test`.
-
-The `sim` feature lets WAV files stand in for microphones. It is for testing and must not be in a release build.
-
 ## Layout
 
 | Folder | What is in it |
 | --- | --- |
 | `crates/tinyasr` | TinyASR, unmodified copy of [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) |
 | `crates/engine` | Capture, recognition, speakers, translation, summaries, files |
-| `src-tauri` | The desktop shell |
+| `src-tauri` | The app around it, on desktop and Android |
 | `src` | The interface (React) |
-| `docs` | Plan and decisions |
+| `docs` | Development and decisions |
 
 ## Licence
 
