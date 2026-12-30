@@ -694,10 +694,6 @@
   padding: 8px 14px 20px;
 }
 
-[data-os="android"] .about {
-  padding: 24px 12px 0;
-}
-
 .licenses {
   position: fixed;
   inset: 0;

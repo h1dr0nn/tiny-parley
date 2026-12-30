@@ -6,7 +6,7 @@ import { Entries, Search } from "./Sidebar";
 import { home, useStore } from "./store";
 import { Doc } from "./Summary";
 import { Icon } from "./icons";
-import { Button, IconButton, type Item, MenuList, Modal, Popover, Segmented } from "./ui";
+import { IconButton, type Item, LinkRow, MenuList, Modal, Popover, Segmented } from "./ui";
 
 /** The first page: every recording, and the way to a new one within reach of a thumb. */
 export function List() {
@@ -73,7 +73,7 @@ export function Licenses() {
   const [text, setText] = useState("");
   return (
     <>
-      <Button onClick={() => void api.licenses().then(setText)}>{t.licenses}</Button>
+      <LinkRow label={t.licenses} icon="forward" onClick={() => void api.licenses().then(setText)} />
       {text && (
         <Modal label={t.licenses} className="licenses" onClose={() => setText("")}>
           <header>

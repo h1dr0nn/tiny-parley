@@ -406,6 +406,14 @@ export function Row(p: { label: ReactNode; hint?: ReactNode; icon?: IconName; ch
   );
 }
 
+/** A row that leads somewhere else. */
+export const LinkRow = ({ label, icon = "external", onClick }: { label: string; icon?: IconName; onClick: () => void }) => (
+  <button type="button" className="row link" onClick={onClick}>
+    <span className="row-text">{label}</span>
+    <Icon name={icon} size={15} />
+  </button>
+);
+
 export function Progress({ value }: { value: number | null }) {
   return (
     <div className={cx("progress", value == null && "endless")} role="progressbar" aria-valuenow={value == null ? undefined : Math.round(value * 100)}>

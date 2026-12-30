@@ -405,6 +405,8 @@ pub fn open_link(app: AppHandle, link: String) -> Out<()> {
         return app.opener().reveal_item_in_dir(file).map_err(text);
     }
     let url = match link.as_str() {
+        "source" => "https://github.com/h1dr0nn/tiny-parley",
+        "issues" => "https://github.com/h1dr0nn/tiny-parley/issues",
         "anthropic" => "https://platform.claude.com/settings/keys",
         "openai" => "https://platform.openai.com/api-keys",
         "gemini" => "https://aistudio.google.com/apikey",

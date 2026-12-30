@@ -7,7 +7,7 @@ import { Icon, type IconName } from "./icons";
 import { modelName, writesText } from "./models";
 import { Licenses } from "./phone";
 import { type SettingsTab, useStore } from "./store";
-import { Button, Group, IconButton, Modal, Row, Segmented, Select, Spinner, Switch, TextArea, TextField } from "./ui";
+import { Button, Group, IconButton, LinkRow, Modal, Row, Segmented, Select, Spinner, Switch, TextArea, TextField } from "./ui";
 
 function useDraft(value: string, save: (v: string) => void): [string, (v: string) => void, () => void] {
   const [text, setText] = useState(value);
@@ -185,6 +185,37 @@ const tabs: { tab: SettingsTab; icon: IconName; color: string }[] = [
   { tab: "about", icon: "waves", color: "var(--red)" },
 ];
 
+function About({ version }: { version: string }) {
+  const { t, run } = useStore();
+  const web = (link: string) => () => void run(api.openLink(link));
+  const parts = [
+    [t.speechRecognition, "TinyASR"],
+    [t.speakerLabels, "pyannote community-1"],
+    [t.partTranslation, modelNames.translation],
+    [t.partSummaries, summaryModels.map((m) => modelNames[m]).join(", ")],
+  ];
+  return (
+    <div className="about">
+      <div className="app-head">
+        <span className="app-icon" />
+        <div>
+          <h2>Tiny Parley</h2>
+          <p>{t.version} {version}</p>
+          <small>{t.credit}</small>
+        </div>
+      </div>
+      <Group title={t.onDevice} hint={t.onDeviceHint}>
+        {parts.map(([label, value]) => <Row key={label} label={label}><span className="value">{value}</span></Row>)}
+      </Group>
+      <Group>
+        <LinkRow label={t.sourceCode} onClick={web("source")} />
+        <LinkRow label={t.reportProblem} onClick={web("issues")} />
+        {isPhone ? <Licenses /> : <LinkRow label={t.licenses} onClick={web("licenses")} />}
+      </Group>
+    </div>
+  );
+}
+
 export function Settings() {
   const { t, app, settings: tab } = useStore();
   const names: Record<SettingsTab, string> = { general: t.general, models: t.models, about: t.about };
@@ -194,16 +225,7 @@ export function Settings() {
   const pages: Record<SettingsTab, ReactNode> = {
     general: <General s={s} />,
     models: <Models s={s} />,
-    about: (
-      <div className="about">
-        <span className="app-icon" />
-        <h2>Tiny Parley</h2>
-        <p>{t.version} {app.version}</p>
-        <p>{t.aboutText}</p>
-        <p className="credit">© 2026 h1dr0n · MIT</p>
-        {isPhone && <Licenses />}
-      </div>
-    ),
+    about: <About version={app.version} />,
   };
   return (
     <Modal label={t.settings} className="settings" onClose={() => go(null)}>

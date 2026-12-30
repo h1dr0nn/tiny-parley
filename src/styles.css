@@ -1945,14 +1945,53 @@ main .pane .scroll {
   margin-top: 14px;
 }
 
-.about {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  padding: 40px 40px 0;
-  text-align: center;
+.app-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 12px 18px;
+}
+
+.app-head .app-icon {
+  width: 76px;
+  height: 76px;
+  flex: none;
+}
+
+.app-head p {
+  margin-top: 3px;
   color: var(--text-2);
-  line-height: 1.55;
+}
+
+.about .group:last-child {
+  margin-bottom: 0;
+}
+
+.about .value {
+  color: var(--text-2);
+  text-align: right;
+}
+
+.app-head small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.row.link {
+  width: calc(100% - 28px);
+  text-align: left;
+}
+
+.row.link .icon {
+  color: var(--text-2);
+  transition: color 0.15s, transform 0.15s;
+}
+
+.row.link:hover .icon {
+  color: var(--text);
+  transform: translate(1px, -1px);
 }
 
 .app-icon {
@@ -1965,7 +2004,7 @@ main .pane .scroll {
   background-image: url("/icon-dark.png");
 }
 
-.about h2 {
+.app-head h2 {
   font-size: 22px;
   font-weight: 650;
   letter-spacing: -0.02em;
