@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a new mino
 ## 0.4.3 - 2026-12-31
 
 - Added files are ready much sooner: 2 hours and 43 minutes of sound take 4 minutes on an Apple M5
+- Quiet sentences next to long pauses are no longer left out of the transcript
 - Reading a recording again after it ends uses several processor cores
 - Sentences are translated four at a time on computers, and the progress is shown
 

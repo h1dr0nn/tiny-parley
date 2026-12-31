@@ -33,6 +33,9 @@ const LID_AFTER: usize = SR * 12 / 10;
 /// Confidence needed to leave the language of the previous utterance.
 const LID_SWITCH: f32 = 0.65;
 
+/// Speech this long without a word was passed over.
+const MISSED: usize = SR * 8 / 10;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Lang {
@@ -204,6 +207,42 @@ impl AsrModels {
         whole.then(|| stretches(&heard, audio.len() as f32 / SR as f32))
     }
 
+    /// Where somebody speaks in this sound, which starts at `from`, and `found` has no words. Next to long pauses the
+    /// recognizer passes over quiet sentences that it does understand on their own.
+    fn missed(&self, audio: &[f32], from: usize, found: &[(Lang, Vec<Word>)]) -> Vec<(usize, usize)> {
+        let to = from + audio.len();
+        let mut free = vec![];
+        let mut last = from;
+        for w in found.iter().flat_map(|f| &f.1) {
+            let (a, b) = ((w.start * SR as f32) as usize, (w.end * SR as f32) as usize);
+            if a > last + MISSED {
+                free.push((last, a));
+            }
+            last = last.max(b);
+        }
+        if to > last + MISSED {
+            free.push((last, to));
+        }
+        if free.is_empty() {
+            return free;
+        }
+        let mut vad = VadState::new();
+        let mut speech: Vec<(usize, usize)> = vec![];
+        for (i, c) in audio.chunks_exact(CHUNK).enumerate() {
+            let at = from + i * CHUNK;
+            if self.vad.chunk(&mut vad, c) >= VAD_ON {
+                match speech.last_mut() {
+                    Some(s) if at - s.1 < END_SILENCE => s.1 = at + CHUNK,
+                    _ => speech.push((at, at + CHUNK)),
+                }
+            }
+        }
+        let inside = |&(a, b): &(usize, usize)| {
+            speech.iter().map(move |s| (s.0.max(a), s.1.min(b))).filter(|s| s.1 >= s.0 + MISSED).map(move |s| (s.0.saturating_sub(PREROLL).max(a), (s.1 + PREROLL).min(b)))
+        };
+        free.iter().flat_map(inside).collect()
+    }
+
     /// Reads a finished recording again. With all of the sound there the words come out better than they did live, and
     /// nothing is lost where live utterances were cut. `guessed`: nobody said which language it was in.
     /// `got` is told how much is done, 0 to 1, and what is finished so far. None when `stop` says so.
@@ -267,6 +306,18 @@ impl AsrModels {
             }
             t.finish();
             t.by_ref().for_each(&mut take);
+            for (start, end) in self.missed(&audio[from..to], from, &found) {
+                if stop() {
+                    return None;
+                }
+                let mut w = self.transcribe(&audio[start..end], lang, terms);
+                w.iter_mut().for_each(|w| (w.start, w.end) = (w.start + start as f32 / SR as f32, w.end + start as f32 / SR as f32));
+                // a single word is mostly the end of the one before
+                if w.len() > 1 {
+                    let at = found.partition_point(|(_, f)| f.first().is_none_or(|f| f.start < w[0].start));
+                    found.insert(at, (lang, w));
+                }
+            }
             Some((part, found))
         };
         let mut out: Vec<(Lang, Vec<Word>)> = vec![];
