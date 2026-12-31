@@ -10,7 +10,7 @@ import { Send } from "./phone";
 import { type Live, askTrash, speakerName, useStore } from "./store";
 import { Rewrite, Summary } from "./Summary";
 import { Follow, SpeakerChip, Split, Transcript } from "./Transcript";
-import { Empty, type Item, MenuButton, Parts, Segmented, Spinner } from "./ui";
+import { Button, Empty, type Item, MenuButton, Parts, Segmented, Spinner } from "./ui";
 
 /** The title in the toolbar, changed in place. */
 function Title({ m }: { m: Opened }) {
@@ -116,8 +116,10 @@ function Quick({ m }: { m: Opened }) {
 const Loading = () => <><Toolbar /><div className="scroll center"><Spinner /></div></>;
 
 function Running({ m }: { m: Opened }) {
-  const { t } = useStore();
+  const { t, run } = useStore();
   const live = useStore((s) => s.live[m.id]);
+  const [leaving, setLeaving] = useState(false);
+  const added = m.sources[0]?.type === "import";
   const recording = m.status === "recording";
   const empty = !m.segments.length && !Object.keys(live?.partial ?? {}).length;
   const panes = recording && m.kind === "translate";
@@ -140,9 +142,10 @@ function Running({ m }: { m: Opened }) {
             <div className="working">
               <Spinner />
               <span className="grow">
-                {t.steps[live?.step ?? "speakers"]}…
-                <small>{t.processingHint}</small>
+                {t.steps[live?.step ?? (added ? "listen" : "speakers")]}{live?.done != null ? <span className="num dim"> {Math.round(live.done * 100)}%</span> : "…"}
+                <small>{added ? t.addedHint : t.processingHint}</small>
               </span>
+              {added && <Button disabled={leaving} onClick={() => { setLeaving(true); void run(api.cancelImport(m.id)).then((ok) => ok || setLeaving(false)); }}>{t.cancel}</Button>}
             </div>
           )}
           {!empty && <Transcript m={m} live={recording ? live : undefined} />}

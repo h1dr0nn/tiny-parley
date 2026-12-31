@@ -25,13 +25,15 @@ export interface Live {
   partial: Record<number, { start: number; lang: Lang; text: string; translation: string }>;
   lost: Record<number, boolean>;
   step: keyof Text["steps"] | null;
+  /** How much of the step, 0 to 1, when that is known. */
+  done: number | null;
 }
 
 const HISTORY = 48;
-const quiet = (): Live => ({ elapsed: 0, paused: false, levels: [], history: [], partial: {}, lost: {}, step: null });
+const quiet = (): Live => ({ elapsed: 0, paused: false, levels: [], history: [], partial: {}, lost: {}, step: null, done: null });
 
 /** On a phone the list of recordings is a page of its own, and the first one. */
-export type Page = { name: "list" } | { name: "new" } | { name: "recording"; id: string };
+export type Page = { name: "list" } | { name: "new" } | { name: "add" } | { name: "recording"; id: string };
 export const home: Page = { name: isPhone ? "list" : "new" };
 export type SettingsTab = "general" | "models" | "about";
 
@@ -61,6 +63,8 @@ interface Store {
   drafts: Record<string, string>;
   downloads: Partial<Record<ModelName, number>>;
   update: Update;
+  /** Files on the page that adds them. */
+  files: string[];
   notice: { text: string; bad: boolean } | null;
   ask: Ask | null;
   /** The settings window, when it is open. */
@@ -75,6 +79,8 @@ interface Store {
   refresh: () => Promise<void>;
   reload: () => Promise<void>;
   go: (p: Page) => void;
+  /** Puts files on the page that adds them and opens it. */
+  addFiles: (paths: string[]) => void;
   step: (d: 1 | -1) => void;
   find: (query: string) => void;
   save: (s: Partial<Settings>) => Promise<void>;
@@ -85,6 +91,11 @@ interface Store {
   checkUpdate: () => Promise<void>;
   installUpdate: () => Promise<void>;
 }
+
+/** Kinds of files that can be added. What is inside decides in the end. */
+export const fileKinds = ["m4a", "mp3", "wav", "aac", "flac", "ogg", "oga", "opus", "aif", "aiff", "caf", "mp4", "m4v", "mov", "mkv", "webm"];
+// on a phone the picker shows only sound and video, sometimes without an ending
+const canAdd = (path: string) => isPhone || fileKinds.includes(path.split(".").pop()!.toLowerCase());
 
 let noticeTimer = 0;
 
@@ -100,6 +111,7 @@ export const useStore = create<Store>((set, get) => ({
   drafts: {},
   downloads: {},
   update: { state: "idle" },
+  files: [],
   notice: null,
   ask: null,
   settings: null,
@@ -151,6 +163,13 @@ export const useStore = create<Store>((set, get) => ({
     if (page.name === now.name && (page.name !== "recording" || (now.name === "recording" && now.id === page.id))) return;
     set((s) => ({ page, open: null, past: [...s.past, now].slice(-50), ahead: [] }));
     if (page.name === "recording") void get().reload();
+  },
+
+  addFiles: (paths) => {
+    const good = paths.filter(canAdd);
+    if (paths.length && !good.length) return get().tell(get().t.errors.kind, true);
+    set((s) => ({ files: [...new Set([...s.files, ...good])] }));
+    get().go({ name: "add" });
   },
 
   step: (d) => {
@@ -297,7 +316,7 @@ function handle(id: string, e: EngineEvent) {
       break;
     case "progress": {
       const first = get().live[id]?.step == null;
-      live(() => ({ step: e.step, partial: {} }));
+      live(() => ({ step: e.step, done: e.done, partial: {} }));
       if (first) {
         void get().refresh();
         void get().reload();
@@ -314,6 +333,12 @@ function handle(id: string, e: EngineEvent) {
     case "ready":
       finished(id);
       break;
+    case "gone": {
+      const { page, go } = get();
+      if (page.name === "recording" && page.id === id) go(home);
+      finished(id);
+      break;
+    }
     case "writing":
       set((s) => ({ drafts: { ...s.drafts, [id]: e.text } }));
       open(() => ({ writing: true }));

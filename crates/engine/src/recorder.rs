@@ -13,6 +13,7 @@ use crate::{
     audio::{
         self, CaptureEvent, HI, Source,
         archive::{Wav, peaks, read_wav, to_m4a},
+        import::Reader,
         mixer::{Decimator, Mixer},
     },
     diar::{Diarizer, OnlineSpeakers, rename, split},
@@ -50,6 +51,19 @@ pub struct Start {
     pub terms: Vec<String>,
 }
 
+/// A file that was recorded with something else.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Import {
+    pub path: PathBuf,
+    pub kind: Kind,
+    pub title: String,
+    pub lang: LangChoice,
+    #[serde(default)]
+    pub target: LangChoice,
+    #[serde(default)]
+    pub terms: Vec<String>,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Event {
@@ -67,8 +81,11 @@ pub enum Event {
     /// Something does not work, but recording goes on.
     Problem { reason: String },
     /// The recording ended; these are the steps after it: "text", "speakers", "translation", "audio",
-    /// "documents".
-    Progress { step: &'static str },
+    /// "documents". "waiting": another one is in them. A file that was added has "read" and "listen" before them.
+    /// `done`: how much of the step, 0 to 1, when that is known.
+    Progress { step: &'static str, done: Option<f32> },
+    /// A file was not wanted after all; there is no such recording any more.
+    Gone,
     /// Finished: read the recording again.
     Ready,
     Failed { reason: String },
@@ -76,6 +93,12 @@ pub enum Event {
     Writing { text: String },
     /// The summary is done (read the recording again), or was not made and why.
     Summary { problem: Option<String> },
+}
+
+impl Event {
+    fn step(step: &'static str) -> Self {
+        Event::Progress { step, done: None }
+    }
 }
 
 pub type Emit = Arc<dyn Fn(&str, Event) + Send + Sync>;
@@ -130,6 +153,8 @@ pub struct Engine {
     checked: Mutex<HashSet<PathBuf>>,
     /// The app is about to exit: unfinished work stays for the next start.
     closing: AtomicBool,
+    /// Added files that are not wanted any more while they are being worked on.
+    dropped: Mutex<HashSet<String>>,
 }
 
 struct Live {
@@ -192,6 +217,7 @@ impl Engine {
             documents: Mutex::default(),
             checked: Mutex::default(),
             closing: AtomicBool::new(false),
+            dropped: Mutex::default(),
         }))
     }
 
@@ -249,35 +275,13 @@ impl Engine {
             bail!("the translation model is not downloaded");
         }
         let asr = self.asr().context("speech models")?;
-        let now = chrono::Local::now();
-        let untitled = s.title.trim().is_empty();
-        let vi = *self.ui.lock() == Lang::Vi;
-        let m = Meeting {
-            id: format!("{:x}", now.timestamp_micros()),
-            title: match (untitled, s.kind, vi) {
-                (false, _, _) => s.title.trim().to_string(),
-                (_, Kind::Meeting, true) => "Cuộc họp".into(),
-                (_, Kind::Translate, true) => "Hội thoại song ngữ".into(),
-                (_, Kind::Meeting, false) => "Meeting".into(),
-                (_, Kind::Translate, false) => "Bilingual conversation".into(),
-            },
-            untitled,
-            kind: s.kind,
-            status: Status::Recording,
-            started: now.timestamp_millis(),
-            duration: 0.0,
-            lang: s.lang,
-            sources: s.sources.clone(),
-            off: vec![],
-            target: s.target,
-            terms: s.terms.iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
-            speakers: vec![],
-            segments: vec![],
-            peaks: vec![],
-            summary: None,
-            template: None,
-            problem: None,
+        let usual = match (s.kind, *self.ui.lock()) {
+            (Kind::Meeting, Lang::Vi) => "Cuộc họp",
+            (Kind::Translate, Lang::Vi) => "Hội thoại song ngữ",
+            (Kind::Meeting, Lang::En) => "Meeting",
+            (Kind::Translate, Lang::En) => "Bilingual conversation",
         };
+        let m = new_meeting(&s, usual, Status::Recording, chrono::Local::now().timestamp_millis());
 
         // open the devices first: nothing is created when one of them fails
         let (tx, rx) = unbounded();
@@ -329,6 +333,66 @@ impl Engine {
             }
         }
         Ok(m)
+    }
+
+    /// Adds a file as if it had been recorded. Returns once it is known that it can be read; the rest happens in the
+    /// background, one file after another.
+    pub fn import(self: &Arc<Self>, i: Import) -> Result<Meeting> {
+        if i.kind == Kind::Translate && !self.can_translate() {
+            bail!("the translation model is not downloaded");
+        }
+        let mut file = Reader::open(&i.path)?;
+        let mut start = vec![];
+        while start.is_empty() {
+            if !file.next(&mut start)? {
+                bail!("the file has no sound");
+            }
+        }
+        // files get this date when their recording ends
+        let written = std::fs::metadata(&i.path).and_then(|m| m.modified()).ok();
+        let now = chrono::Utc::now();
+        let ended = written.map_or(now, chrono::DateTime::<chrono::Utc>::from).min(now);
+        let started = ended.timestamp_millis() - (file.secs.unwrap_or(0.0) * 1000.0) as i64;
+        let name = i.path.file_stem().map(|n| n.to_string_lossy().trim().to_string()).unwrap_or_default();
+        let source = Source::Import { path: i.path };
+        let s = Start { kind: i.kind, title: i.title, lang: i.lang, sources: vec![source], target: i.target, terms: i.terms };
+        let m = new_meeting(&s, &name, Status::Processing, started);
+        self.store.create(m.clone())?;
+        let (e, id) = (self.clone(), m.id.clone());
+        let (holding, held) = bounded(1);
+        std::thread::Builder::new().name("import".into()).spawn(move || {
+            let _awake = crate::awake::Awake::hold();
+            let _ = holding.send(());
+            e.finish(&id);
+        })?;
+        // Android would not let the app start working once it is off the screen
+        let _ = held.recv();
+        Ok(m)
+    }
+
+    /// Stops working on a file that was added and forgets it. The file itself stays where it is.
+    pub fn cancel_import(&self, id: &str) -> Result<()> {
+        let unfinished = |m: &Meeting| m.status != Status::Ready && imported(m).is_some();
+        if self.store.read(id, unfinished) != Some(true) {
+            bail!("the recording is finished");
+        }
+        self.dropped.lock().insert(id.into());
+        Ok(())
+    }
+
+    fn is_dropped(&self, id: &str) -> bool {
+        self.dropped.lock().contains(id)
+    }
+
+    /// Fails when nothing more should be done for this recording.
+    fn go_on(&self, id: &str) -> Result<()> {
+        if self.closing.load(Ordering::Relaxed) {
+            bail!("the app is closing");
+        }
+        if self.is_dropped(id) {
+            bail!("cancelled");
+        }
+        Ok(())
     }
 
     pub fn stop(&self, id: &str) {
@@ -662,7 +726,7 @@ impl Engine {
                     m.problem = Some(format!("{e:#}"));
                 }
             });
-            emit(Event::Progress { step: "text" });
+            emit(Event::step("text"));
             // everything spoken still has to get through the recognizers before the labeller stops
             drop(to_asr);
             for r in recognizers {
@@ -762,12 +826,30 @@ impl Engine {
 
     /// Turns the raw recording into its final form. Also used for recordings a crash left behind.
     pub fn finish(self: &Arc<Self>, id: &str) {
-        let _one = self.finishing.lock();
+        let emit = |e: Event| (self.emit)(id, e);
+        let mut turn = self.finishing.try_lock();
+        if turn.is_none() {
+            emit(Event::step("waiting"));
+        }
+        while turn.is_none() && self.go_on(id).is_ok() {
+            turn = self.finishing.try_lock_for(Duration::from_millis(200));
+        }
         if self.closing.load(Ordering::Relaxed) {
             return;
         }
-        let emit = |e: Event| (self.emit)(id, e);
-        match self.finish_steps(id, &emit) {
+        let file = self.store.read(id, |m| imported(m).map(Path::to_path_buf)).flatten();
+        let result = self.finish_steps(id, &emit);
+        // on Android it is a copy made for this
+        if cfg!(target_os = "android") && !self.closing.load(Ordering::Relaxed) && let Some(f) = file {
+            let _ = std::fs::remove_file(f);
+        }
+        if self.dropped.lock().remove(id) {
+            if let Err(e) = self.store.remove(id) {
+                log::error!("remove {id}: {e:#}");
+            }
+            return emit(Event::Gone);
+        }
+        match result {
             Ok(()) => emit(Event::Ready),
             // done again from the beginning at the next start
             Err(_) if self.closing.load(Ordering::Relaxed) => {}
@@ -797,6 +879,17 @@ impl Engine {
     fn finish_steps(&self, id: &str, emit: &dyn Fn(Event)) -> Result<()> {
         let dir = self.store.dir(id).context("recording not found")?;
         let mut m = self.store.get(id).context("recording not found")?;
+        self.go_on(id)?;
+        if let Some(file) = imported(&m).map(Path::to_path_buf)
+            && m.duration == 0.0
+        {
+            self.listen(&mut m, &dir, &file, emit).inspect_err(|_| {
+                // unlike a recording's, they can be made again, and the disk may be full because of them
+                for f in ["data/mix.wav", "data/0.wav"] {
+                    let _ = std::fs::remove_file(dir.join(f));
+                }
+            })?;
+        }
         // after a crash the journal knows more than the last save
         m.recover(Journal::read(&dir));
         let mix = dir.join("data/mix.wav");
@@ -804,17 +897,16 @@ impl Engine {
             m.duration = r.duration() as f32 / HI as f32;
         }
 
-        emit(Event::Progress { step: "text" });
+        emit(Event::step("text"));
         if let Err(e) = self.reread(&mut m, &dir) {
             log::warn!("reading again: {e:#}");
         }
-        if self.closing.load(Ordering::Relaxed) {
-            bail!("the app is closing");
-        }
-        emit(Event::Progress { step: "speakers" });
+        self.go_on(id)?;
+        emit(Event::step("speakers"));
         if let Err(e) = self.label(&mut m, &dir) {
             log::warn!("full diarization: {e:#}");
         }
+        self.go_on(id)?;
         // names given while this ran must not be lost
         let mut m = self.store.update(id, |now| {
             let named = std::mem::take(&mut now.speakers);
@@ -832,16 +924,14 @@ impl Engine {
         let _ = std::fs::remove_file(dir.join(Journal::FILE));
 
         if m.kind == Kind::Translate && m.segments.iter().any(|s| s.translation.is_none() && m.translate_to(s.lang).is_some()) && self.can_translate() {
-            emit(Event::Progress { step: "translation" });
+            emit(Event::step("translation"));
             // without translations the recording is still worth finishing
             let tr = self.translator().inspect_err(|e| m.problem = Some(format!("{e:#}"))).ok();
             let problem = m.problem.clone();
             let mut before: Vec<String> = vec![];
             let target = m.target;
             for s in &mut m.segments {
-                if self.closing.load(Ordering::Relaxed) {
-                    bail!("the app is closing");
-                }
+                self.go_on(id)?;
                 if s.translation.is_none() && let Some(to) = translate_to(target, s.lang) {
                     s.translation = tr.as_ref().and_then(|t| t.translate(&s.text, to, &before).ok());
                 }
@@ -863,14 +953,14 @@ impl Engine {
                 Ok(p) => drop(self.store.update(id, |m| m.peaks = p)?),
                 Err(e) => log::warn!("waveform: {e:#}"),
             }
-            emit(Event::Progress { step: "audio" });
+            emit(Event::step("audio"));
             let out = dir.join(export::names(ui, m.kind).0);
             // stopped at once: there is nothing to encode
             if m.duration > 0.0 && hound::WavReader::open(&mix).is_ok_and(|r| r.duration() > 0) {
                 to_m4a(&mix, &out).context("the audio file could not be created")?;
             }
         }
-        emit(Event::Progress { step: "documents" });
+        emit(Event::step("documents"));
         self.store.update(id, |m| m.status = Status::Ready)?;
         self.write_documents(id)?;
         // only now that everything exists
@@ -882,6 +972,68 @@ impl Engine {
         }
         // the title may have been changed while recording
         self.store.rename_folder(id);
+        Ok(())
+    }
+
+    /// Does for a file what `record` does for devices: the raw audio, and everything that is said in it.
+    fn listen(&self, m: &mut Meeting, dir: &Path, file: &Path, emit: &dyn Fn(Event)) -> Result<()> {
+        emit(Event::step("read"));
+        let mut r = Reader::open(file)?;
+        let mut mix = Wav::create(&dir.join("data/mix.wav"), HI)?;
+        let mut raw = Wav::create(&dir.join("data/0.wav"), SR)?;
+        let mut down = Decimator::default();
+        let (mut buf, mut total, mut more) = (vec![], 0, true);
+        while more {
+            self.go_on(&m.id)?;
+            while more && buf.len() < HI {
+                more = r.next(&mut buf)?;
+            }
+            if !more {
+                buf.resize(buf.len().next_multiple_of(3), 0.0);
+            }
+            let x: Vec<f32> = buf.drain(..buf.len() / 3 * 3).collect();
+            total += x.len();
+            mix.write(&x).and_then(|_| raw.write(&down.run(&x))).context("the recording could not be written to disk")?;
+        }
+        mix.finish().and(raw.finish()).context("the recording could not be written to disk")?;
+
+        let asr = self.asr().context("speech models")?;
+        let audio = read_wav(&dir.join("data/0.wav"))?;
+        let mut t = LiveTrack::new(&asr, m.lang, m.terms.clone());
+        t.low_cpu = true;
+        let mut out = vec![];
+        let mut told: Option<Instant> = None;
+        m.segments.clear();
+        let mut pieces = audio.chunks(SR).enumerate();
+        let mut open = true;
+        while open {
+            self.go_on(&m.id)?;
+            match pieces.next() {
+                Some((i, x)) => {
+                    if told.is_none_or(|t| t.elapsed() > Duration::from_millis(250)) {
+                        told = Some(Instant::now());
+                        emit(Event::Progress { step: "listen", done: Some((i * SR) as f32 / audio.len() as f32) });
+                    }
+                    t.push(x, &mut out);
+                }
+                None => {
+                    t.finish(&mut out);
+                    open = false;
+                }
+            }
+            for e in out.drain(..) {
+                let AsrEvent::Final(u) = e else { continue };
+                let s = Segment::from_words(m.segments.len() as u32 + 1, 0, u.lang, None, u.words);
+                m.segments.push(s.clone());
+                self.store.update_live(&m.id, |now| now.segments.push(s.clone()));
+                emit(Event::Segment { segment: s });
+            }
+        }
+        m.duration = total as f32 / HI as f32;
+        self.store.update(&m.id, |now| {
+            now.segments = m.segments.clone();
+            now.duration = m.duration;
+        })?;
         Ok(())
     }
 
@@ -898,8 +1050,8 @@ impl Engine {
             let audio = read_wav(&dir.join(format!("data/{track}.wav")))?;
             let spans: Vec<_> = heard.iter().map(|s| (s.start, s.end, s.lang)).collect();
             let parts = stretches(&spans, audio.len() as f32 / SR as f32);
-            let closing = || self.closing.load(Ordering::Relaxed);
-            let Some(read) = asr.reread(&audio, parts, m.lang.is_none(), &m.terms, &closing) else { return Ok(()) };
+            let over = || self.go_on(&m.id).is_err();
+            let Some(read) = asr.reread(&audio, parts, m.lang.is_none(), &m.terms, &over) else { return Ok(()) };
             let count = |i: &mut dyn Iterator<Item = usize>| i.sum::<usize>();
             let (was, now) = (count(&mut heard.iter().map(|s| s.words.len())), count(&mut read.iter().map(|r| r.1.len())));
             if now * 10 < was * 6 {
@@ -1166,6 +1318,39 @@ impl Engine {
     pub fn audio_file(&self, id: &str) -> Option<PathBuf> {
         let dir = self.store.dir(id)?;
         [Lang::Vi, Lang::En].iter().map(|l| dir.join(export::names(*l, Kind::Meeting).0)).chain([dir.join("data/mix.wav")]).find(|p| p.is_file())
+    }
+}
+
+/// `usual`: the title when nobody gave one. The summary may replace it.
+fn new_meeting(s: &Start, usual: &str, status: Status, started: i64) -> Meeting {
+    let title = s.title.trim();
+    Meeting {
+        id: format!("{:x}", chrono::Utc::now().timestamp_micros()),
+        title: if title.is_empty() { usual } else { title }.to_string(),
+        untitled: title.is_empty(),
+        kind: s.kind,
+        status,
+        started,
+        duration: 0.0,
+        lang: s.lang,
+        sources: s.sources.clone(),
+        off: vec![],
+        target: s.target,
+        terms: s.terms.iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
+        speakers: vec![],
+        segments: vec![],
+        peaks: vec![],
+        summary: None,
+        template: None,
+        problem: None,
+    }
+}
+
+/// The file this came from, if it was added and not recorded.
+fn imported(m: &Meeting) -> Option<&Path> {
+    match &m.sources[..] {
+        [Source::Import { path }] => Some(path),
+        _ => None,
     }
 }
 

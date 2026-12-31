@@ -15,6 +15,8 @@ Tiny Parley is released under the MIT License, © 2026 h1dr0n. It contains or do
 | llama.cpp (runs the language models) | ggml authors | MIT | https://github.com/ggml-org/llama.cpp |
 | LLVM OpenMP runtime (used by llama.cpp) | LLVM Project | Apache-2.0 with LLVM exception | https://openmp.llvm.org |
 | Microsoft Visual C++ runtime (Windows only) | Microsoft | Visual Studio redistributable terms | https://visualstudio.microsoft.com |
+| Symphonia (reads audio and video files) | Philip Deljanov | MPL-2.0 | https://github.com/pdeljanov/Symphonia |
+| ropus (decodes Opus) | Martin Davidson, after Xiph.Org's libopus | BSD-3-Clause | https://crates.io/crates/ropus |
 | ONNX Runtime | Microsoft | MIT | https://github.com/microsoft/onnxruntime |
 | AndroidX and Material Components (Android only) | The Android Open Source Project, Google | Apache-2.0 | https://github.com/androidx/androidx, https://github.com/material-components/material-components-android |
 | Kotlin standard library (Android only) | JetBrains | Apache-2.0 | https://github.com/JetBrains/kotlin |
@@ -25,7 +27,7 @@ Tiny Parley is released under the MIT License, © 2026 h1dr0n. It contains or do
 
 The models under CC-BY-4.0 were converted to other file formats by the speakrs project. The terms of CC-BY-4.0 are at https://creativecommons.org/licenses/by/4.0/legalcode.
 
-The full licence texts of the Rust and JavaScript libraries are in `third-party.txt` beside this file. The Rust libraries compiled into the app are under MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, MPL-2.0 and CDLA-Permissive-2.0. Those under MPL-2.0 (cssparser, cssparser-macros, dtoa-short, option-ext, selectors) are used unmodified; their source is on https://crates.io.
+The full licence texts of the Rust and JavaScript libraries are in `third-party.txt` beside this file. The Rust libraries compiled into the app are under MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, MPL-2.0, BSL-1.0, CC0-1.0 and CDLA-Permissive-2.0. Those under MPL-2.0 (cssparser, cssparser-macros, dtoa-short, option-ext, selectors, symphonia) are used unmodified; their source is on https://crates.io.
 
 ## Downloaded when the user asks for it
 

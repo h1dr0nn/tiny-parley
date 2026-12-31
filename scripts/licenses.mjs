@@ -24,8 +24,9 @@ const parts = [];
 const add = (name, version, license, dir, url) => parts.push({ name, version, license: license ?? "see text", url, texts: text(dir) });
 
 // Rust: what is reachable from the app without build-time and test dependencies
-const host = run("rustc", ["-vV"]).match(/host: (.+)/)[1].trim();
-const meta = JSON.parse(run("cargo", ["metadata", "--format-version", "1", "--locked", "--filter-platform", host]));
+// on any of the systems there is a release for, wherever this runs
+const systems = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "aarch64-linux-android"].flatMap((s) => ["--filter-platform", s]);
+const meta = JSON.parse(run("cargo", ["metadata", "--format-version", "1", "--locked", ...systems]));
 const byId = new Map(meta.packages.map((p) => [p.id, p]));
 const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
 const seen = new Set();

@@ -16,6 +16,7 @@ export function List() {
       <header className="toolbar">
         <h1>Tiny Parley</h1>
         <span className="grow" />
+        <IconButton icon="import" label={t.addRecording} onClick={() => go({ name: "add" })} />
         <IconButton icon="gear" label={t.settings} onClick={() => useStore.setState({ settings: "general" })} />
       </header>
       <div className="scroll list">

@@ -50,6 +50,7 @@ pub fn capture(
             (d, c)
         }
         Source::App { .. } => bail!("recording a single application is not supported on macOS yet"),
+        Source::Import { .. } => bail!("a file is not a device"),
         #[cfg(feature = "sim")]
         Source::File { .. } => unreachable!(),
     };

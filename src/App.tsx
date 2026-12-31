@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
+import { Add, Drop } from "./Add";
 import { setZoom, shortcut, useMenuBar } from "./AppMenu";
 import { Corner, WindowButtons } from "./Frame";
 import { isPhone } from "./api";
@@ -77,6 +78,7 @@ export function App() {
         <main>
           {page.name === "list" && <List />}
           {page.name === "new" && <New />}
+          {page.name === "add" && <Add />}
           {page.name === "recording" && <Recording key={page.id} id={page.id} />}
         </main>
         <Settings />
@@ -91,8 +93,10 @@ export function App() {
       <Sidebar />
       <main>
         {page.name === "new" && <New />}
+        {page.name === "add" && <Add />}
         {page.name === "recording" && <Recording key={page.id} id={page.id} />}
       </main>
+      <Drop />
       <Corner />
       <WindowButtons />
       <Settings />

@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a new minor version can change how things work.
 
+## 0.4.0 - 2026-12-31
+
+- Add Recording turns existing audio and video files into a transcript with speakers, a translation and a summary, like something recorded in the app
+- Reads M4A, MP3, WAV, AAC, FLAC, OGG, Opus, AIFF, CAF, MP4, MOV, MKV and WebM. Files can be dropped anywhere in the window, several at once
+
 ## 0.3.1 - 2026-12-31
 
 - Short facts, such as the date and length of a recording, are parted by a thin line

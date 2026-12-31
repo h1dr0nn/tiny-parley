@@ -58,11 +58,31 @@ pub fn allow(s: &Source) -> anyhow::Result<()> {
 
 /// Keeps the notification true: once nothing is being recorded any more, only processing is left.
 pub fn follow(app: &AppHandle, id: &str, e: &Event) {
-    if matches!(e, Event::Progress { step: "text" })
+    if matches!(e, Event::Progress { step: "text", .. })
         && let Some(st) = app.try_state::<State>()
         && st.engine.active().iter().all(|a| a == id)
     {
         tell("ended", &[]);
+    }
+}
+
+/// The system's file picker for sound and video. What was picked is copied, because the app may read it only for a
+/// short time.
+#[tauri::command(async)]
+pub fn pick(app: AppHandle) -> Result<Vec<String>, String> {
+    let dir = picked(&app).map_err(commands::text)?;
+    let files = call("pick", &[&dir.to_string_lossy()]).map_err(commands::text)?.unwrap_or_default();
+    Ok(files.lines().map(String::from).collect())
+}
+
+fn picked(app: &AppHandle) -> tauri::Result<PathBuf> {
+    Ok(app.path().app_cache_dir()?.join("picked"))
+}
+
+/// Copies of files that were picked and then not added.
+pub fn forget_picked(app: &AppHandle) {
+    if let Ok(d) = picked(app) {
+        let _ = std::fs::remove_dir_all(d);
     }
 }
 

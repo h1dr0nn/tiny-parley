@@ -1252,6 +1252,98 @@ main:has(.form) {
   border-radius: 15px;
 }
 
+.record.add {
+  background: var(--accent);
+}
+
+.file-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drop-zone {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-bottom: 24px;
+  padding: 28px 24px 24px;
+  border: 1.5px dashed var(--text-4);
+  border-radius: 14px;
+  text-align: center;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.drop-zone:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drop-zone > .icon,
+.drop-zone > .spinner {
+  margin-bottom: 6px;
+  color: var(--text-2);
+  stroke-width: 1.2;
+}
+
+.drop-zone b {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.drop-zone small {
+  max-width: 380px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+  color: var(--text-2);
+}
+
+.drop-zone .btn {
+  margin-top: 12px;
+}
+
+.drop-over {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  display: grid;
+  padding: 10px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(14px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.16s, visibility 0.16s;
+}
+
+.drop-over[data-on] {
+  opacity: 1;
+  visibility: visible;
+}
+
+.drop-over > div {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  border: 2px dashed var(--accent);
+  border-radius: 16px;
+  color: var(--accent);
+  scale: 0.985;
+  transition: scale 0.16s;
+}
+
+.drop-over[data-on] > div {
+  scale: 1;
+}
+
+.drop-over b {
+  font-size: 17px;
+  font-weight: 600;
+}
+
 .dock {
   position: absolute;
   inset: auto 0 0;

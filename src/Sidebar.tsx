@@ -142,6 +142,11 @@ export function Sidebar() {
         <span className="grow">{t.newRecording}</span>
         <kbd>{app?.os === "macos" ? "⌘N" : "Ctrl+N"}</kbd>
       </button>
+      <button type="button" className="side-row new" aria-current={page.name === "add" || undefined} onClick={() => go({ name: "add" })}>
+        <Icon name="import" size={17} />
+        <span className="grow">{t.addRecording}</span>
+        <kbd>{app?.os === "macos" ? "⌘O" : "Ctrl+O"}</kbd>
+      </button>
       <Search />
       <nav className="filters">
         {filters.map((f) => (

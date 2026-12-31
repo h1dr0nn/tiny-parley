@@ -1,6 +1,7 @@
 //! Records WAV files in real time through the whole engine and prints what the app would show.
 //!   sim <models> <llama> <gguf> <out> <meeting|translate> <mic.wav|-> [remote.wav]
 //! STEPS changes things on the way, each after so many seconds: "8 0=other.wav; 16 1=off; 20 to=en"
+//! IMPORT=1 adds <mic.wav>, any audio or video file, instead of recording it. CANCEL=2 gives that up after 2 seconds.
 //! RESUME=1 records nothing and finishes what a crash left in <out>. TRASH=1 throws the recording away at the end.
 use engine::{asr::Lang, audio::Source, llm::{Llm, Provider}, recorder::*, store::Kind};
 use std::{sync::Arc, time::Duration};
@@ -11,7 +12,7 @@ fn main() {
     let (done_tx, done) = crossbeam_channel::unbounded();
     let emit: Emit = Arc::new(move |_, e| match e {
         Event::Level { .. } => {}
-        Event::Ready | Event::Failed { .. } | Event::Summary { .. } => {
+        Event::Ready | Event::Gone | Event::Failed { .. } | Event::Summary { .. } => {
             println!("{e:?}");
             let _ = done_tx.send(());
         }
@@ -36,6 +37,22 @@ fn main() {
         }
         return;
     }
+    let kind = if a[5] == "translate" { Kind::Translate } else { Kind::Meeting };
+    if std::env::var("IMPORT").is_ok() {
+        let began = std::time::Instant::now();
+        let add = Import { path: a[6].clone().into(), kind, title: String::new(), lang: None, target: None, terms: vec![] };
+        let m = e.import(add).unwrap();
+        if let Some(s) = std::env::var("CANCEL").ok().and_then(|s| s.parse().ok()) {
+            std::thread::sleep(Duration::from_secs_f32(s));
+            println!("--- cancel: {:?}", e.cancel_import(&m.id));
+        }
+        done.recv_timeout(Duration::from_secs(1800)).unwrap();
+        let took = began.elapsed().as_secs_f32();
+        let Some(m) = e.store.get(&m.id) else { return println!("--- gone, folders left: {}", std::fs::read_dir(&a[4]).unwrap().count()) };
+        println!("# {} ({})\n{}", m.title, engine::export::when(&m, Lang::Vi), engine::export::transcript_text(&m, Lang::Vi));
+        println!("--- {:.1}s of sound in {took:.1}s, problem {:?}", m.duration, m.problem);
+        return;
+    }
     let mut sources = vec![];
     let mut secs = 0f32;
     for (i, f) in a[6..].iter().enumerate().filter(|x| x.1 != "-") {
@@ -43,7 +60,6 @@ fn main() {
         secs = secs.max(n);
         sources.push(Source::File { path: f.clone(), mic: i == 0 });
     }
-    let kind = if a[5] == "translate" { Kind::Translate } else { Kind::Meeting };
     let m = e.start(Start { kind, title: String::new(), lang: None, sources, target: None, terms: vec![] }).unwrap();
     let began = std::time::Instant::now();
     let wait = |s: f32| std::thread::sleep(Duration::from_secs_f32(s).saturating_sub(began.elapsed()));

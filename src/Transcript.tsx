@@ -188,7 +188,8 @@ export function Transcript({ m, time, onSeek, live, tail }: { m: Opened; time?: 
       {blocks.map((b) => (
         <section key={b[0].id}>
           <header>
-            <span className="who" style={{ color: speakerColor(m, b[0].speaker) }}>{speakerName(m, b[0].speaker, t)}</span>
+            {/* a file is written down first, and nobody is known until then */}
+            {(m.status !== "processing" || b[0].speaker) && <span className="who" style={{ color: speakerColor(m, b[0].speaker) }}>{speakerName(m, b[0].speaker, t)}</span>}
             {onSeek ? (
               <button type="button" className="stamp num" onClick={() => onSeek(b[0].start)}>{clock(b[0].start)}</button>
             ) : (

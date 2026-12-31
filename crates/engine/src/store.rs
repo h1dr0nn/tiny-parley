@@ -270,6 +270,14 @@ impl Store {
         Ok(())
     }
 
+    /// Deletes a recording for good. Only for one that never was finished and whose source still exists.
+    pub fn remove(&self, id: &str) -> Result<()> {
+        let dir = self.dir(id).context("recording not found")?;
+        fs::remove_dir_all(&dir)?;
+        self.items.lock().remove(id);
+        Ok(())
+    }
+
     pub fn list(&self, query: &str) -> Vec<Entry> {
         let q = fold(query.trim());
         let mut v: Vec<Entry> = self

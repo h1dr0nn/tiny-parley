@@ -15,6 +15,7 @@ export type Source =
   | { type: "mic"; device: string | null }
   | { type: "system" }
   | { type: "app"; pid: number; name: string }
+  | { type: "import"; path: string }
   | { type: "file"; path: string; mic: boolean };
 
 export interface Segment {
@@ -139,6 +140,9 @@ export interface Start {
   terms: string[];
 }
 
+/** A file that is added instead of recorded. */
+export type Import = Omit<Start, "sources"> & { path: string };
+
 export type EngineEvent =
   | { type: "level"; levels: number[]; elapsed: number; paused: boolean }
   | { type: "partial"; track: number; start: number; lang: Lang; text: string }
@@ -148,7 +152,8 @@ export type EngineEvent =
   | { type: "speakers"; speakers: Speaker[]; changed: [number, string | null][] }
   | { type: "lost"; track: number; reason: string }
   | { type: "restored"; track: number }
-  | { type: "progress"; step: "text" | "speakers" | "translation" | "audio" | "documents" }
+  | { type: "progress"; step: "waiting" | "read" | "listen" | "text" | "speakers" | "translation" | "audio" | "documents"; done: number | null }
+  | { type: "gone" }
   | { type: "problem"; reason: string }
   | { type: "ready" }
   | { type: "failed"; reason: string }
@@ -161,6 +166,8 @@ export const api = {
   list: (query: string) => invoke<Entry[]>("list", { query }),
   get: (id: string) => invoke<Opened>("get", { id }),
   start: (options: Start) => invoke<Meeting>("start", { options }),
+  importFile: (options: Import) => invoke<Meeting>("import_file", { options }),
+  cancelImport: (id: string) => invoke<void>("cancel_import", { id }),
   stop: (id: string) => invoke<void>("stop", { id }),
   setSource: (id: string, track: number, source: Source | null) => invoke<void>("set_source", { id, track, source }),
   setTarget: (id: string, target: Lang | null) => invoke<void>("set_target", { id, target }),
@@ -200,6 +207,8 @@ export const api = {
   /** Ends the app when it worked. */
   installUpdate: () => invoke<void>("install_update"),
   cancelUpdate: () => invoke<void>("cancel_update"),
+  /** Phone only: files the person chose, copied to where the app can read them. */
+  pick: () => invoke<string[]>("pick"),
   /** Phone only. Resolves to false when the user went back. */
   send: (id: string, what: "transcript" | "summary" | "audio", name: string, share: boolean) => invoke<boolean>("send", { id, what, name, share }),
   look: (theme: "light" | "dark", lang: Lang) => invoke<void>("look", { theme, lang }),

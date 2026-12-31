@@ -226,6 +226,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let _ = state.set(handle.clone());
     #[cfg(target_os = "android")]
     phone::stop_with(engine.clone());
+    #[cfg(target_os = "android")]
+    if engine.store.unfinished().is_empty() {
+        phone::forget_picked(&handle);
+    }
     engine.warm_up();
     engine.resume_unfinished();
     open_window(&handle, &settings)?;
@@ -305,6 +309,8 @@ pub fn run() {
             commands::list,
             commands::get,
             commands::start,
+            commands::import_file,
+            commands::cancel_import,
             commands::stop,
             commands::pause,
             commands::set_source,
@@ -337,6 +343,8 @@ pub fn run() {
             update::install_update,
             #[cfg(not(target_os = "android"))]
             update::cancel_update,
+            #[cfg(target_os = "android")]
+            phone::pick,
             #[cfg(target_os = "android")]
             phone::send,
             #[cfg(target_os = "android")]

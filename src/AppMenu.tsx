@@ -67,6 +67,7 @@ function sections(): Section[] {
       label: t.menuFile,
       items: [
         { label: t.newRecording, key: "N", run: go({ name: "new" }), disabled: page.name === "new" },
+        { label: t.addRecording, key: "O", run: go({ name: "add" }), disabled: page.name === "add" },
         { label: t.openRecordings, run: () => void s.run(api.reveal(null)) },
         "line",
         { label: `${t.settings}…`, key: ",", run: settings("general") },

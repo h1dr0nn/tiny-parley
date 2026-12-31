@@ -2,6 +2,7 @@
 #[cfg(target_os = "android")]
 mod android;
 pub mod archive;
+pub mod import;
 #[cfg(target_os = "macos")]
 mod mac;
 pub mod mixer;
@@ -31,6 +32,8 @@ pub enum Source {
     System,
     /// One application and its child processes.
     App { pid: u32, name: String },
+    /// An audio or video file that was added instead of recorded. Read once, then not needed any more.
+    Import { path: std::path::PathBuf },
     /// Plays a 16 kHz WAV file in real time, for automated runs.
     #[cfg(feature = "sim")]
     File { path: String, mic: bool },

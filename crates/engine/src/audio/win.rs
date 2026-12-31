@@ -133,6 +133,7 @@ pub fn capture(
         // everything except this process, on every output device
         Source::System => AudioClient::new_application_loopback_client(std::process::id(), false).join()?,
         Source::App { pid, .. } => AudioClient::new_application_loopback_client(*pid, true).join().context("the application is gone")?,
+        Source::Import { .. } => bail!("a file is not a device"),
         #[cfg(feature = "sim")]
         Source::File { .. } => unreachable!(),
     };

@@ -2,6 +2,7 @@ import { type Lang, isPhone } from "./api";
 
 const vi = {
   newRecording: "Bản ghi mới",
+  addRecording: "Thêm bản ghi",
   menu: "Menu",
   menuFile: "Tệp",
   menuEdit: "Sửa",
@@ -96,12 +97,24 @@ const vi = {
   listeningHint: "Lời nói sẽ hiện ở đây sau một hai giây.",
   lost: "Mất tín hiệu, đang kết nối lại",
   steps: {
+    waiting: "Đang chờ bản ghi khác xử lý xong",
+    read: "Đang đọc file",
+    listen: "Đang chuyển thành văn bản",
     text: "Đang nghe lại cho chính xác hơn",
     speakers: "Đang xác định người nói",
     translation: "Đang dịch phần còn lại",
     audio: "Đang nén file ghi âm",
     documents: "Đang tạo tài liệu",
   },
+  addedHint: "Bạn có thể đọc transcript hoặc làm việc khác trong lúc chờ.",
+  files: "File",
+  chooseFiles: "Chọn file",
+  addMore: "Thêm file",
+  dropTitle: "Kéo thả file vào đây",
+  dropHint: "File âm thanh hoặc video: M4A, MP3, WAV, MP4, MOV và nhiều loại khác. File gốc được giữ nguyên.",
+  dropNow: "Thả để thêm bản ghi",
+  mediaFiles: "Âm thanh và video",
+  addStart: "Tạo transcript",
   processingHint: "Bạn có thể đọc transcript hoặc bắt đầu bản ghi khác trong lúc chờ.",
   summary: "Tóm Tắt",
   transcript: "Transcript",
@@ -264,6 +277,9 @@ const vi = {
     updateBusy: "Hãy đợi bản ghi và tóm tắt xong rồi cập nhật.",
     updatePlace: "Không thay được app ở vị trí hiện tại. Hãy chuyển Tiny Parley vào thư mục Applications rồi thử lại.",
     github: "GitHub đang bận. Hãy thử lại sau ít phút.",
+    kind: "Không đọc được file này. Hãy dùng file âm thanh hoặc video như M4A, MP3, WAV, MP4.",
+    noSound: "File này không có âm thanh.",
+    noFile: "Không mở được file. Có thể file đã bị chuyển đi hoặc xoá.",
     phoneAudio: "Chưa được phép ghi âm thanh điện thoại. Hãy cho phép khi Android hỏi, hoặc bỏ nguồn này.",
   },
 };
@@ -272,6 +288,7 @@ export type Text = typeof vi;
 
 const en: Text = {
   newRecording: "New Recording",
+  addRecording: "Add Recording",
   menu: "Menu",
   menuFile: "File",
   menuEdit: "Edit",
@@ -366,12 +383,24 @@ const en: Text = {
   listeningHint: "Speech appears here after a second or two.",
   lost: "Signal lost, reconnecting",
   steps: {
+    waiting: "Waiting for another recording to finish",
+    read: "Reading the file",
+    listen: "Transcribing",
     text: "Listening again for accuracy",
     speakers: "Identifying speakers",
     translation: "Translating the rest",
     audio: "Compressing the audio",
     documents: "Creating documents",
   },
+  addedHint: "You can read the transcript or do something else in the meantime.",
+  files: "Files",
+  chooseFiles: "Choose Files",
+  addMore: "Add Files",
+  dropTitle: "Drop Files Here",
+  dropHint: "Audio or video: M4A, MP3, WAV, MP4, MOV and more. The original file stays as it is.",
+  dropNow: "Drop to Add Recording",
+  mediaFiles: "Audio and video",
+  addStart: "Transcribe",
   processingHint: "You can read the transcript or start another recording in the meantime.",
   summary: "Summary",
   transcript: "Transcript",
@@ -534,6 +563,9 @@ const en: Text = {
     updateBusy: "Update once recordings and summaries are finished.",
     updatePlace: "The app cannot be replaced where it is. Move Tiny Parley to the Applications folder and try again.",
     github: "GitHub is busy. Try again in a few minutes.",
+    kind: "This file cannot be read. Use an audio or video file such as M4A, MP3, WAV or MP4.",
+    noSound: "There is no sound in this file.",
+    noFile: "The file could not be opened. It may have been moved or deleted.",
     phoneAudio: "Phone audio was not allowed. Allow it when Android asks, or remove this source.",
   },
 };
@@ -541,6 +573,7 @@ const en: Text = {
 const viPhone: Partial<Text> = {
   system: "Âm thanh điện thoại",
   systemHint: "Video, nhạc và app khác đang phát. Không ghi được cuộc gọi, và app nào không cho phép thì cũng không. Android sẽ hỏi quyền ghi màn hình, nhưng app chỉ dùng âm thanh.",
+  dropTitle: "Chọn file có sẵn",
   computer: "Điện thoại",
   local: "Điện thoại này",
   localHint: "Miễn phí, transcript không rời khỏi điện thoại. Cần máy có RAM từ 6 GB. Bản ghi dài có thể mất vài phút.",
@@ -556,6 +589,7 @@ const viPhone: Partial<Text> = {
 };
 
 const enPhone: Partial<Text> = {
+  dropTitle: "Use an Existing File",
   system: "Phone Audio",
   systemHint: "Videos, music and other apps. Calls cannot be recorded, and neither can apps that do not allow it. Android asks about recording the screen, but only the sound is used.",
   computer: "Phone",
@@ -580,6 +614,9 @@ export const textsOf = (lang: Lang) => texts[lang];
 export function explain(e: unknown, t: Text): string {
   const s = String(e instanceof Error ? e.message : e);
   const known: [RegExp, string][] = [
+    [/unknown kind of file/, t.errors.kind],
+    [/has no sound/, t.errors.noSound],
+    [/file cannot be opened/, t.errors.noFile],
     [/phone audio/, t.errors.phoneAudio],
     [/recordings are not finished/, t.errors.updateBusy],
     [/cannot be replaced|not an app bundle/, t.errors.updatePlace],

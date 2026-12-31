@@ -17,14 +17,10 @@ export const same = (a: Source, b: Source) =>
 const usual: Source[] = [{ type: "mic", device: null }, { type: "system" }];
 
 /** The last choice, kept while the app is open. */
-let last: { kind: Kind; sources: Source[]; lang: Lang | "auto"; target: Lang | "auto" } = {
-  kind: "meeting",
-  sources: isPhone ? usual.slice(0, 1) : usual,
-  lang: "auto",
-  target: "auto",
-};
+let last: { kind: Kind; lang: Lang | "auto"; target: Lang | "auto" } = { kind: "meeting", lang: "auto", target: "auto" };
+let lastSources = isPhone ? usual.slice(0, 1) : usual;
 
-export const sourceIcon: Record<Source["type"], IconName> = { mic: "mic", system: "computer", app: "app", file: "doc" };
+export const sourceIcon: Record<Source["type"], IconName> = { mic: "mic", system: "computer", app: "app", import: "doc", file: "doc" };
 
 /** Microphones and apps there are now. `look` asks again. */
 export function useSources() {
@@ -50,8 +46,10 @@ export function sourceItems(t: Text, perApp: boolean, found: { mics: Device[]; a
 export function sourceName(s: Source, t: Text, mics: Device[] = []): string {
   if (s.type === "mic") return s.device ? (mics.find((m) => m.id === s.device)?.name ?? t.microphone) : t.defaultMic;
   if (s.type === "app") return s.name;
-  return s.type === "system" ? t.system : s.path;
+  return s.type === "system" ? t.system : fileName(s.path);
 }
+
+export const fileName = (path: string) => path.split(/[\\/]/).pop()!;
 
 export const targets = (t: Text): { value: Lang | "auto"; label: string }[] => [
   { value: "auto", label: t.otherLang },
@@ -59,20 +57,80 @@ export const targets = (t: Text): { value: Lang | "auto"; label: string }[] => [
   { value: "vi", label: t.vietnamese },
 ];
 
-export function New() {
-  const { t, app, go, run, refresh } = useStore();
+/** What is chosen the same way for a new recording and for a file. */
+export function useOptions() {
+  const app = useStore((s) => s.app);
   const [kind, setKind] = useState(last.kind);
-  const [sources, setSources] = useState(last.sources);
   const [lang, setLang] = useState(last.lang);
+  const [target, setTarget] = useState(last.target);
   const [title, setTitle] = useState("");
   const [terms, setTerms] = useState("");
-  const [target, setTarget] = useState(last.target);
+  useEffect(() => {
+    last = { kind, lang, target };
+  }, [kind, lang, target]);
+  const own = terms.split(",").map((s) => s.trim()).filter(Boolean);
+  return {
+    kind, setKind, lang, setLang, target, setTarget, title, setTitle, terms, setTerms,
+    /** The translation model has to be downloaded first. */
+    missing: kind === "translate" && !app?.translation.ready,
+    chosen: { kind, title, lang: lang === "auto" ? null : lang, target: target === "auto" ? null : target, terms: [...new Set([...own, ...(app?.settings.terms ?? [])])] },
+  };
+}
+type Options = ReturnType<typeof useOptions>;
+
+export function KindPicker({ o, label }: { o: Options; label: string }) {
+  const t = useStore((s) => s.t);
+  return (
+    <>
+      <div className="kind">
+        <Segmented label={label} value={o.kind} onChange={o.setKind}
+          options={[{ value: "meeting", label: t.meeting }, { value: "translate", label: t.translate }]} />
+        <p>{o.kind === "meeting" ? t.meetingHint : t.translateHint}</p>
+      </div>
+      {o.missing && (
+        <Group>
+          <Download which="translation" hint={t.translationModelNeed} />
+        </Group>
+      )}
+    </>
+  );
+}
+
+export function Details({ o, untitled }: { o: Options; /** Several files: each is called what its file is called. */ untitled?: boolean }) {
+  const t = useStore((s) => s.t);
+  return (
+    <Group title={t.details}>
+      {!untitled && (
+        <Row label={t.title}>
+          <TextField label={t.title} value={o.title} onChange={o.setTitle} placeholder={t.titleHint} className="bare" />
+        </Row>
+      )}
+      <Row label={t.language}>
+        <Select label={t.language} value={o.lang} onChange={o.setLang}
+          options={[{ value: "auto", label: t.auto }, { value: "vi", label: t.vietnamese }, { value: "en", label: t.english }]} />
+      </Row>
+      {o.kind === "translate" && (
+        <Row label={t.target}>
+          <Select label={t.target} value={o.target} onChange={o.setTarget} options={targets(t)} />
+        </Row>
+      )}
+      <Row label={t.terms}>
+        <TextField label={t.terms} value={o.terms} onChange={o.setTerms} placeholder={t.termsHint} className="bare" />
+      </Row>
+    </Group>
+  );
+}
+
+export function New() {
+  const { t, app, go, run, refresh } = useStore();
+  const o = useOptions();
+  const [sources, setSources] = useState(lastSources);
   const found = useSources();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    last = { kind, sources, lang, target };
-  }, [kind, sources, lang, target]);
+    lastSources = sources;
+  }, [sources]);
   if (!app) return null;
 
   const add = (s: Source) =>
@@ -89,19 +147,15 @@ export function New() {
     ...(found.mics.length ? [{ heading: t.microphones }, ...found.mics.map((m) => toggle({ type: "mic", device: m.id }))] : []),
     ...(app.perApp && found.apps.length ? [{ heading: t.apps }, ...found.apps.map((a) => toggle({ type: "app", pid: a.pid, name: a.name }))] : []),
   ];
-  const hint = { mic: t.micHint, system: t.systemHint, app: t.appHint, file: "" };
-  const missing = kind === "translate" && !app.translation.ready;
+  const hint = { mic: t.micHint, system: t.systemHint, app: t.appHint, import: "", file: "" };
 
   const start = async () => {
     setBusy(true);
     let id = "";
-    const own = terms.split(",").map((s) => s.trim()).filter(Boolean);
     const ok = await run(
-      api
-        .start({ kind, title, sources, lang: lang === "auto" ? null : lang, target: target === "auto" ? null : target, terms: [...new Set([...own, ...app.settings.terms])] })
-        .then((m) => {
-          id = m.id;
-        }),
+      api.start({ ...o.chosen, sources }).then((m) => {
+        id = m.id;
+      }),
     );
     setBusy(false);
     if (ok) {
@@ -117,17 +171,7 @@ export function New() {
       </Toolbar>
       <div className="scroll">
         <div className="form">
-          <div className="kind">
-            <Segmented label={t.newRecording} value={kind} onChange={setKind}
-              options={[{ value: "meeting", label: t.meeting }, { value: "translate", label: t.translate }]} />
-            <p>{kind === "meeting" ? t.meetingHint : t.translateHint}</p>
-          </div>
-
-          {missing && (
-            <Group>
-              <Download which="translation" hint={t.translationModelNeed} />
-            </Group>
-          )}
+          <KindPicker o={o} label={t.newRecording} />
 
           <Group title={t.sources}>
             {usual.map((s) => (
@@ -150,28 +194,12 @@ export function New() {
             )}
           </Group>
 
-          <Group title={t.details}>
-            <Row label={t.title}>
-              <TextField label={t.title} value={title} onChange={setTitle} placeholder={t.titleHint} className="bare" />
-            </Row>
-            <Row label={t.language}>
-              <Select label={t.language} value={lang} onChange={setLang}
-                options={[{ value: "auto", label: t.auto }, { value: "vi", label: t.vietnamese }, { value: "en", label: t.english }]} />
-            </Row>
-            {kind === "translate" && (
-              <Row label={t.target}>
-                <Select label={t.target} value={target} onChange={setTarget} options={targets(t)} />
-              </Row>
-            )}
-            <Row label={t.terms}>
-              <TextField label={t.terms} value={terms} onChange={setTerms} placeholder={t.termsHint} className="bare" />
-            </Row>
-          </Group>
+          <Details o={o} />
         </div>
       </div>
       <div className="dock">
         {!sources.length && <p className="dock-note">{t.noSource}</p>}
-        <button type="button" className="record" disabled={busy || missing || !sources.length} onClick={() => void start()}>
+        <button type="button" className="record" disabled={busy || o.missing || !sources.length} onClick={() => void start()}>
           {busy ? <Spinner /> : <i />}
           {busy ? t.starting : t.start}
         </button>

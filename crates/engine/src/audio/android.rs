@@ -35,6 +35,7 @@ pub fn capture(
         Source::Mic { device } => ["mic", device.as_deref().unwrap_or("")],
         Source::System => ["system", ""],
         Source::App { .. } => bail!("single apps cannot be recorded on this system"),
+        Source::Import { .. } => bail!("a file is not a device"),
         #[cfg(feature = "sim")]
         Source::File { .. } => unreachable!(),
     };

@@ -5,7 +5,7 @@ use engine::{
     asr::Lang,
     audio, download, export,
     llm::{self, Llm, Provider},
-    recorder::Start,
+    recorder::{Import, Start},
     store::{Entry, Meeting},
 };
 use serde::{Deserialize, Serialize};
@@ -156,6 +156,17 @@ pub fn start(st: tauri::State<State>, options: Start) -> Out<Meeting> {
         engine::android::tell("cancel", &[]);
     }
     r
+}
+
+/// Adds a file that was recorded with something else.
+#[tauri::command(async)]
+pub fn import_file(st: tauri::State<State>, options: Import) -> Out<Meeting> {
+    st.engine.import(options).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn cancel_import(st: tauri::State<State>, id: String) -> Out<()> {
+    st.engine.cancel_import(&id).map_err(text)
 }
 
 #[tauri::command(async)]

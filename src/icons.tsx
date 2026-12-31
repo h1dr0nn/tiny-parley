@@ -20,6 +20,7 @@ const paths = {
   chevron: <path d="m5.4 7.8 4.6 4.6 4.6-4.6" />,
   check: <path d="m4.2 10.6 3.8 3.8 7.8-8.6" />,
   share: <><path d="M10 12V2.8M6.8 5.8 10 2.6l3.2 3.2" /><path d="M6.4 8.6H5.2A1.2 1.2 0 0 0 4 9.8v6A1.2 1.2 0 0 0 5.2 17h9.6a1.2 1.2 0 0 0 1.2-1.2v-6a1.2 1.2 0 0 0-1.2-1.2h-1.2" /></>,
+  import: <><path d="M10 2.6v9.4M6.8 8.8 10 12l3.2-3.2" /><path d="M6.4 7.6H5.2A1.2 1.2 0 0 0 4 8.8v7A1.2 1.2 0 0 0 5.2 17h9.6a1.2 1.2 0 0 0 1.2-1.2v-7a1.2 1.2 0 0 0-1.2-1.2h-1.2" /></>,
   external: <path d="M6.4 13.6 13.8 6.2M7.6 5.8h6.6v6.6" />,
   more: <><circle cx="4.6" cy="10" r=".9" fill="currentColor" /><circle cx="10" cy="10" r=".9" fill="currentColor" /><circle cx="15.4" cy="10" r=".9" fill="currentColor" /></>,
   pencil: <path d="m4 16 .7-3.4 8.6-8.6a1.5 1.5 0 0 1 2.1 0l.6.6a1.5 1.5 0 0 1 0 2.1L7.4 15.3z" />,

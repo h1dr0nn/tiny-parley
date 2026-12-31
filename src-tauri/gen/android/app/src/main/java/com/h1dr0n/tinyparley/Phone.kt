@@ -23,6 +23,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -37,6 +39,7 @@ import androidx.core.view.WindowCompat
 import java.io.File
 import java.security.KeyStore
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
@@ -87,6 +90,7 @@ object Phone {
       "extract" -> extract(a[0], File(a[1]))
       "key" -> return key(a[0])
       "setKey" -> setKey(a[0], a[1])
+      "pick" -> return pick(File(a[0]))
       "save" -> return save(File(a[0]), a[1])
       "share" -> share(File(a[0]), a[1])
       "web" -> start(Intent(Intent.ACTION_VIEW, Uri.parse(a[0])))
@@ -419,6 +423,36 @@ object Phone {
     val out = checkNotNull(app.contentResolver.openOutputStream(to, "wt")) { "the file could not be written" }
     out.use { o -> file.inputStream().use { it.copyTo(o, 1 shl 18) } }
     return "1"
+  }
+
+  /** Copies of the chosen files, one path per line, each with its own name and date. */
+  private fun pick(into: File): String? {
+    val r = show(
+      Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/*", "application/ogg"))
+        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+    )
+    val data = r?.data?.takeIf { r.resultCode == Activity.RESULT_OK } ?: return null
+    val several = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } }
+    return (several ?: listOfNotNull(data.data)).joinToString("\n") { copy(it, into).path }
+  }
+
+  private fun copy(from: Uri, into: File): File {
+    var name = "Audio"
+    var date = 0L
+    app.contentResolver.query(from, null, null, null, null)?.use { c ->
+      if (c.moveToFirst()) {
+        c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { i -> c.getString(i)?.let { name = it } }
+        c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED).takeIf { it >= 0 }?.let { date = c.getLong(it) }
+      }
+    }
+    // two files can have the same name
+    val dir = File(into, UUID.randomUUID().toString()).apply { mkdirs() }
+    val to = File(dir, name.replace(Regex("[/\\p{Cntrl}]"), " "))
+    val source = checkNotNull(app.contentResolver.openInputStream(from)) { "the file cannot be opened" }
+    source.use { i -> to.outputStream().use { i.copyTo(it, 1 shl 18) } }
+    if (date > 0) to.setLastModified(date)
+    return to
   }
 
   private fun share(file: File, type: String) {
