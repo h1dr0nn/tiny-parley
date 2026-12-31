@@ -3,7 +3,7 @@ import { type Entry, type Kind, api, isPhone } from "./api";
 import { Icon, type IconName } from "./icons";
 import { type Text, clock, length } from "./i18n";
 import { askTrash, useStore } from "./store";
-import { ContextMenu, type Item, MenuButton } from "./ui";
+import { ContextMenu, type Item, MenuButton, Parts } from "./ui";
 
 function day(e: Entry, t: Text, lang: string): string {
   const start = new Date();
@@ -46,7 +46,7 @@ function Line({ e }: { e: Entry }) {
       <span className="entry-sub">{t.processing}…</span>
     ) : (
       <span className="entry-sub">
-        {when} · {length(e.duration, t)}
+        <Parts of={[when, length(e.duration, t)]} />
       </span>
     );
   if (name != null)

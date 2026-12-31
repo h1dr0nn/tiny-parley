@@ -1148,6 +1148,29 @@ main:has(.form) {
   min-width: 0;
 }
 
+/* each part draws the line before it; the one that starts a line of text is cut off */
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -15px;
+  clip-path: inset(0 0 0 15px);
+}
+
+.parts > span {
+  position: relative;
+  padding-left: 15px;
+}
+
+.parts > span::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: calc(50% - 0.45em);
+  width: 1px;
+  height: 0.9em;
+  background: var(--text-4);
+}
+
 .row small {
   display: block;
   margin-top: 1px;
@@ -1511,7 +1534,7 @@ main:has(.form) {
   color: var(--text-2);
 }
 
-.facts p::first-letter {
+.facts .parts > span:first-child::first-letter {
   text-transform: uppercase;
 }
 

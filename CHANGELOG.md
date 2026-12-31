@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a new minor version can change how things work.
 
+## Unreleased
+
+- Short facts, such as the date and length of a recording, are parted by a thin line
+
 ## 0.3.0 - 2026-12-31
 
 The first public version. Tiny Parley records conversations, marks who said what, translates them live and writes the summary, on your own device.

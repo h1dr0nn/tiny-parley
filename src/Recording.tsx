@@ -10,7 +10,7 @@ import { Send } from "./phone";
 import { type Live, askTrash, speakerName, useStore } from "./store";
 import { Rewrite, Summary } from "./Summary";
 import { Follow, SpeakerChip, Split, Transcript } from "./Transcript";
-import { Empty, type Item, MenuButton, Segmented, Spinner } from "./ui";
+import { Empty, type Item, MenuButton, Parts, Segmented, Spinner } from "./ui";
 
 /** The title in the toolbar, changed in place. */
 function Title({ m }: { m: Opened }) {
@@ -223,7 +223,7 @@ function Finished({ m }: { m: Opened }) {
   const head = (
     <>
       <div className="facts">
-        <p>{facts.join(" · ")}</p>
+        <Parts of={facts} />
         <span className="chips">{m.speakers.map((s) => <SpeakerChip key={s.key} m={m} id={s.key} share={talk.get(s.key)} />)}</span>
       </div>
       {m.problem && <p className="problem"><Icon name="warning" size={16} />{explain(m.problem, t)}</p>}

@@ -50,4 +50,5 @@ The Android app is signed with a key kept outside the repository, in the secrets
 - [Conventional Commits](https://www.conventionalcommits.org). Every commit builds and passes the tests.
 - Decisions that are not obvious from the code go in [DECISIONS.md](DECISIONS.md).
 - Controls come from `src/ui.tsx`, not from the browser. Things that open and close are animated.
+- Facts on one line are parted by a thin vertical line (`Parts` in `src/ui.tsx`), never by a middle dot.
 - Labels and buttons in title case, hints in sentence case. Every text exists in English and Vietnamese (`src/i18n.ts`).

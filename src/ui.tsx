@@ -406,6 +406,13 @@ export function Row(p: { label: ReactNode; hint?: ReactNode; icon?: IconName; ch
   );
 }
 
+/** Short facts on one line, parted by thin lines. */
+export const Parts = ({ of }: { of: ReactNode[] }) => (
+  <span className="parts">
+    {of.map((part, i) => <span key={i}>{part}{" "}</span>)}
+  </span>
+);
+
 /** A row that leads somewhere else. */
 export const LinkRow = ({ label, icon = "external", onClick }: { label: string; icon?: IconName; onClick: () => void }) => (
   <button type="button" className="row link" onClick={onClick}>

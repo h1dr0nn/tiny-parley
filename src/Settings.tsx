@@ -7,7 +7,7 @@ import { Icon, type IconName } from "./icons";
 import { modelName, writesText } from "./models";
 import { Licenses } from "./phone";
 import { type SettingsTab, useStore } from "./store";
-import { Button, Group, IconButton, LinkRow, Modal, Progress, Row, Segmented, Select, Spinner, Switch, TextArea, TextField } from "./ui";
+import { Button, Group, IconButton, LinkRow, Modal, Parts, Progress, Row, Segmented, Select, Spinner, Switch, TextArea, TextField } from "./ui";
 
 function useDraft(value: string, save: (v: string) => void): [string, (v: string) => void, () => void] {
   const [text, setText] = useState(value);
@@ -238,7 +238,7 @@ function About({ version }: { version: string }) {
         <div>
           <h2>Tiny Parley</h2>
           <p>{t.version} {version}</p>
-          <small>{t.credit}</small>
+          <small><Parts of={["© 2026 h1dr0n", t.license]} /></small>
         </div>
       </div>
       <Updates version={version} />

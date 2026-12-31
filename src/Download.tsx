@@ -2,7 +2,7 @@ import { type LocalModel, type ModelName, api, isPhone } from "./api";
 import { bytes } from "./i18n";
 import { Icon } from "./icons";
 import { useStore } from "./store";
-import { Button, Progress, Row } from "./ui";
+import { Button, Parts, Progress, Row } from "./ui";
 
 export const modelNames: Record<ModelName, string> = { translation: "Hy-MT3 1.8B", gemma: "Gemma 4 E2B", qwen: "Qwen3.5 4B" };
 /** What can write summaries on this device. A phone has too little memory for the larger one. */
@@ -33,13 +33,13 @@ export function Download({ which, hint, keep }: { which: ModelName; hint?: strin
   }
   if (m.ready) {
     return (
-      <Row label={name} hint={`${t.installed} · ${bytes(m.size, app.lang)}`}>
+      <Row label={name} hint={<Parts of={[t.installed, bytes(m.size, app.lang)]} />}>
         {keep ? <span className="good-text"><Icon name="check" /></span> : <Button onClick={() => void run(api.removeModel(which)).then(refresh)}>{t.remove}</Button>}
       </Row>
     );
   }
   return (
-    <Row label={`${name} · ${bytes(m.size, app.lang)}`} hint={hint}>
+    <Row label={<Parts of={[name, bytes(m.size, app.lang)]} />} hint={hint}>
       <Button kind="primary" onClick={() => void download(which)}>{t.download}</Button>
     </Row>
   );

@@ -53,7 +53,7 @@ pub fn transcript_text(m: &Meeting, ui: Lang) -> String {
 }
 
 pub fn transcript_md(m: &Meeting, ui: Lang) -> String {
-    let mut s = format!("# {}\n\n{} · {}\n\n", m.title, when(m, ui), stamp(m.duration));
+    let mut s = format!("# {}\n\n{} | {}\n\n", m.title, when(m, ui), stamp(m.duration));
     for (t, who, lines) in blocks(m, ui) {
         s += &format!("**{who}** `{}`\n\n", stamp(t));
         for (text, tr) in lines {
