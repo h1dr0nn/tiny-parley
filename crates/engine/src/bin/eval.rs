@@ -108,7 +108,7 @@ fn long(m: &AsrModels, choice: LangChoice, files: &[String]) {
         let live = live(m, choice, &a, false).0;
         let text = live.iter().map(|u| join_words(&u.words)).collect::<Vec<_>>();
         let heard: Vec<_> = live.iter().map(|u| (u.start, u.end, u.lang)).collect();
-        let again = m.reread(&a, stretches(&heard, a.len() as f32 / SR as f32), choice.is_none(), &[], &|| false).unwrap();
+        let again = m.reread(&a, stretches(&heard, a.len() as f32 / SR as f32), choice.is_none(), &[], &|| false, &mut |_, _| {}).unwrap();
         let file = again.iter().map(|(l, w)| format!("{} {}", if choice.is_none() { l.code() } else { "" }, join_words(w))).collect::<Vec<_>>().join("\n");
         let name = f.rsplit('/').next().unwrap();
         match std::fs::read_to_string(f.replace(".wav", ".txt")).or_else(|_| std::fs::read_to_string(f.split('_').next().unwrap().to_owned() + ".txt")) {
@@ -221,7 +221,7 @@ fn summary(a: &[String]) {
         llm.model = m.into();
         None
     } else {
-        let s = Server::start(a[0].as_ref(), a[1].as_ref(), LOCAL_CONTEXT, &no).unwrap();
+        let s = Server::start(a[0].as_ref(), a[1].as_ref(), LOCAL_CONTEXT, 1, &no).unwrap();
         llm.base_url = format!("{}/v1", s.url);
         llm.key = s.key.clone();
         Some(s)

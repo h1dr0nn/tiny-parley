@@ -4,10 +4,14 @@
 //! utterance gets its language (fixed by the user or identified), its own streaming session for live text, and is
 //! closed at a pause. If the whole utterance turns out to be in the other language it is recognized again.
 
-use crate::SR;
+use crate::{SR, work::{cores, in_order}};
 use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
-use std::{path::Path, time::Instant};
+use std::{
+    path::Path,
+    sync::atomic::{AtomicUsize, Ordering},
+    time::Instant,
+};
 use tinyasr::{Event, Models, Options, Session, Transcription, Vad, VadState};
 
 const CHUNK: usize = 512;
@@ -143,17 +147,74 @@ pub fn stretches(heard: &[(f32, f32, Lang)], end: f32) -> Vec<Stretch> {
     out
 }
 
+/// Cuts sound into pieces of about two minutes where it is quietest.
+fn pieces(audio: &[f32]) -> Vec<(usize, usize)> {
+    const PIECE: usize = 120 * SR;
+    const AROUND: usize = 10 * SR;
+    const STEP: usize = SR / 10;
+    let loud = |i: usize| audio[i..i + 3 * STEP].iter().map(|x| x * x).sum::<f32>();
+    let mut out = vec![];
+    let mut from = 0;
+    while audio.len() - from > PIECE + PIECE / 2 {
+        let near = (from + PIECE - AROUND..from + PIECE + AROUND).step_by(STEP);
+        let at = near.min_by(|&a, &b| loud(a).total_cmp(&loud(b))).unwrap() + 3 * STEP / 2;
+        out.push((from, at));
+        from = at;
+    }
+    out.push((from, audio.len()));
+    out
+}
+
 impl AsrModels {
+    /// Which language is spoken when, in a file nobody has heard yet. Only listens for that, which is quick; `reread`
+    /// then writes it down. None when `stop` says so.
+    pub fn languages(&self, audio: &[f32], stop: &(dyn Fn() -> bool + Sync), progress: &dyn Fn(f32)) -> Option<Vec<Stretch>> {
+        let piece = |&(from, to): &(usize, usize), done: &AtomicUsize| {
+            let mut vad = VadState::new();
+            let mut last = None;
+            let mut found = vec![];
+            let (mut start, mut silence) = (None, 0);
+            for (i, c) in audio[from..to].chunks_exact(CHUNK).enumerate() {
+                if i % 100 == 0 && stop() {
+                    return None;
+                }
+                let at = from + i * CHUNK;
+                let p = self.vad.chunk(&mut vad, c);
+                silence = if p >= VAD_OFF { 0 } else { silence + CHUNK };
+                if p >= VAD_ON && start.is_none() {
+                    start = Some(at.saturating_sub(PREROLL).max(from));
+                }
+                if let Some(s) = start
+                    && (silence >= END_SILENCE || at - s > SOFT_MAX || at + 2 * CHUNK > to)
+                {
+                    let l = pick(last, self.detect(&audio[s..at + CHUNK]));
+                    last = Some(l);
+                    found.push((s as f32 / SR as f32, (at + CHUNK - silence) as f32 / SR as f32, l));
+                    start = None;
+                }
+                done.fetch_add(CHUNK, Ordering::Relaxed);
+            }
+            Some(found)
+        };
+        let mut heard = vec![];
+        let whole = in_order(&pieces(audio), cores(), piece, |done, new| {
+            progress(done as f32 / audio.len().max(1) as f32);
+            heard.extend(new.into_iter().flatten());
+        });
+        whole.then(|| stretches(&heard, audio.len() as f32 / SR as f32))
+    }
+
     /// Reads a finished recording again. With all of the sound there the words come out better than they did live, and
     /// nothing is lost where live utterances were cut. `guessed`: nobody said which language it was in.
-    /// None when `stop` says so.
+    /// `got` is told how much is done, 0 to 1, and what is finished so far. None when `stop` says so.
     pub fn reread(
         &self,
         audio: &[f32],
         mut parts: Vec<Stretch>,
         guessed: bool,
         terms: &[String],
-        stop: &dyn Fn() -> bool,
+        stop: &(dyn Fn() -> bool + Sync),
+        got: &mut dyn FnMut(f32, &[(Lang, Vec<Word>)]),
     ) -> Option<Vec<(Lang, Vec<Word>)>> {
         let cut = |s: &Stretch| {
             let at = |t: f32| ((t * SR as f32) as usize).min(audio.len());
@@ -170,36 +231,71 @@ impl AsrModels {
             parts = stretches(&parts.iter().map(|s| (s.start, s.end, s.lang)).collect::<Vec<_>>(), parts.last()?.end);
         }
         let phrases: Vec<&str> = terms.iter().map(String::as_str).collect();
-        let mut out: Vec<(Lang, Vec<Word>)> = vec![];
-        for s in parts {
-            let Ok(mut t) = Transcription::new(self.models(s.lang), s.lang.code(), tinyasr::DEFAULT_BEAM) else { continue };
-            t.set_context_phrases(&phrases, 0.0);
-            let mut open: Vec<Word> = vec![];
+        // (which part it belongs to, language, from, to)
+        let work: Vec<(usize, Lang, usize, usize)> = (parts.iter().enumerate())
+            .flat_map(|(i, s)| {
+                let from = ((s.start * SR as f32) as usize).min(audio.len());
+                pieces(cut(s)).into_iter().map(move |(a, b)| (i, s.lang, from + a, from + b))
+            })
+            .collect();
+        let read = |&(part, lang, from, to): &(usize, Lang, usize, usize), done: &AtomicUsize| {
+            let mut found: Vec<(Lang, Vec<Word>)> = vec![];
             let mut take = |piece: Vec<tinyasr::Word>| {
                 let mut w = vec![];
-                push_words(&mut w, piece, s.start);
-                if let (Some(a), Some(b)) = (open.last(), w.first()) {
-                    let (pause, long) = (b.start - a.end, w.last().unwrap().end - open[0].start);
-                    let ended = a.text.ends_with(['.', '?', '!']);
-                    if ended && (pause > 0.5 || long > 16.0) || pause > 1.3 || long > 40.0 {
-                        out.push((s.lang, std::mem::take(&mut open)));
+                push_words(&mut w, piece, from as f32 / SR as f32);
+                if guessed && lang == Lang::Vi && written(&join_words(&w)) == Some(Lang::En) {
+                    let near = |t: f32| ((t * SR as f32) as usize).clamp(from, to);
+                    let (a, b) = (near(w[0].start - 0.2), near(w.last().unwrap().end + 0.2));
+                    let mut en = self.transcribe(&audio[a..b], Lang::En, terms);
+                    if !en.is_empty() {
+                        en.iter_mut().for_each(|w| (w.start, w.end) = (w.start + a as f32 / SR as f32, w.end + a as f32 / SR as f32));
+                        return found.push((Lang::En, en));
                     }
                 }
-                open.extend(w);
+                found.push((lang, w));
             };
+            let Ok(mut t) = Transcription::new(self.models(lang), lang.code(), tinyasr::DEFAULT_BEAM) else { return Some((part, found)) };
+            t.set_context_phrases(&phrases, 0.0);
             // in portions: the recognizer lets go of what it has read
-            for c in cut(&s).chunks(SR * 20) {
+            for c in audio[from..to].chunks(SR * 20) {
                 if stop() {
                     return None;
                 }
                 t.push(c);
                 t.by_ref().for_each(&mut take);
+                done.fetch_add(c.len(), Ordering::Relaxed);
             }
             t.finish();
             t.by_ref().for_each(&mut take);
-            if !open.is_empty() {
-                out.push((s.lang, open));
+            Some((part, found))
+        };
+        let mut out: Vec<(Lang, Vec<Word>)> = vec![];
+        let mut last = usize::MAX;
+        let whole = in_order(&work, cores(), read, |done, new| {
+            for (part, found) in new {
+                for (lang, w) in found {
+                    let Some(b) = w.first() else { continue };
+                    let ends = match out.last() {
+                        Some((l, open)) if part == last && *l == lang => {
+                            let a = open.last().unwrap();
+                            let (pause, long) = (b.start - a.end, w.last().unwrap().end - open[0].start);
+                            let ended = a.text.ends_with(['.', '?', '!']);
+                            ended && (pause > 0.5 || long > 16.0) || pause > 1.3 || long > 40.0
+                        }
+                        _ => true,
+                    };
+                    if ends {
+                        out.push((lang, vec![]));
+                    }
+                    out.last_mut().unwrap().1.extend(w);
+                    last = part;
+                }
             }
+            // the last one may go on
+            got(done as f32 / audio.len().max(1) as f32, &out[..out.len().saturating_sub(1)]);
+        });
+        if !whole {
+            return None;
         }
         Some(out)
     }

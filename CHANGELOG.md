@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a new minor version can change how things work.
 
+## 0.4.3 - 2026-12-31
+
+- Added files are ready much sooner: 2 hours and 43 minutes of sound take 4 minutes on an Apple M5
+- Reading a recording again after it ends uses several processor cores
+- Sentences are translated four at a time on computers, and the progress is shown
+
 ## 0.4.2 - 2026-12-31
 
 - The foot of the sidebar opens a menu with appearance, text size, language, models, the recordings folder and help

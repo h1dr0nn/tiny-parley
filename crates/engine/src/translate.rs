@@ -5,6 +5,9 @@ use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
 
+/// Sentences translated at the same time. A phone has no power to spare for a second one.
+pub const AT_ONCE: usize = if cfg!(target_os = "android") { 1 } else { 4 };
+
 pub struct Translator {
     server: llama::Server,
     http: ureq::Agent,
@@ -14,7 +17,7 @@ impl Translator {
     /// `folder`: where llama.cpp is; `model`: the GGUF file.
     pub fn start(folder: &Path, model: &Path) -> Result<Self> {
         let t = Self {
-            server: llama::Server::start(folder, model, 4096, &AtomicBool::new(false))?,
+            server: llama::Server::start(folder, model, 2048, AT_ONCE as u32, &AtomicBool::new(false))?,
             http: llama::agent(Duration::from_secs(60)),
         };
         // the first request compiles GPU programs, which takes seconds: get it out of the way

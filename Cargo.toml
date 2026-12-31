@@ -4,7 +4,7 @@ members = ["crates/tinyasr", "crates/engine", "src-tauri"]
 
 # the version of the app; tauri.conf.json has the same, for Android
 [workspace.package]
-version = "0.4.2"
+version = "0.4.3"
 
 [profile.dev]
 debug = 0

@@ -9,34 +9,39 @@
 
 use crate::{
     SR,
-    asr::{AsrEvent, AsrModels, Lang, LangChoice, LiveTrack, Utterance, stretches},
+    asr::{AsrEvent, AsrModels, Lang, LangChoice, LiveTrack, Stretch, Utterance, stretches},
     audio::{
         self, CaptureEvent, HI, Source,
         archive::{Wav, peaks, read_wav, to_m4a},
         import::Reader,
         mixer::{Decimator, Mixer},
     },
-    diar::{Diarizer, OnlineSpeakers, rename, split},
+    diar::{Diarizer, FAST, OnlineSpeakers, Turn, rename, split},
     download, export, llama,
     llm::{LOCAL_CONTEXT, Llm, Provider},
     store::{Journal, Kind, Meeting, Segment, Speaker, Status, Store, translate_to},
     summary,
-    translate::Translator,
+    translate::{self, Translator},
+    work::in_order,
 };
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, bounded, unbounded};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
+use speakrs::ExecutionMode;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{
         Arc, Weak,
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
     },
     thread::JoinHandle,
     time::{Duration, Instant},
 };
+
+/// The speakers of a file, being looked for.
+type Turns = Option<JoinHandle<Result<Vec<Turn>>>>;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Start {
@@ -481,6 +486,7 @@ impl Engine {
         asr: Arc<AsrModels>,
         rx: Receiver<CaptureEvent>,
     ) -> Result<()> {
+        let _first = crate::work::Recording::begin();
         let id = m.id.as_str();
         let emit = |e: Event| (self.emit)(id, e);
         let tracks = m.sources.len();
@@ -887,8 +893,10 @@ impl Engine {
         let mut m = self.store.get(id).context("recording not found")?;
         self.go_on(id)?;
         let files = imported(&m);
-        if !files.is_empty() && m.duration == 0.0 {
-            self.listen(&mut m, &dir, &files, emit).inspect_err(|_| {
+        let new = !files.is_empty() && m.duration == 0.0;
+        let mut turns = None;
+        if new {
+            turns = self.listen(&mut m, &dir, &files, emit).inspect_err(|_| {
                 // unlike a recording's, they can be made again, and the disk may be full because of them
                 for f in ["data/mix.wav", "data/0.wav"] {
                     let _ = std::fs::remove_file(dir.join(f));
@@ -902,13 +910,16 @@ impl Engine {
             m.duration = r.duration() as f32 / HI as f32;
         }
 
-        emit(Event::step("text"));
-        if let Err(e) = self.reread(&mut m, &dir) {
+        if !new {
+            emit(Event::step("text"));
+        }
+        // a file was read this way to begin with
+        if !new && let Err(e) = self.reread(&mut m, &dir, emit) {
             log::warn!("reading again: {e:#}");
         }
         self.go_on(id)?;
         emit(Event::step("speakers"));
-        if let Err(e) = self.label(&mut m, &dir) {
+        if let Err(e) = self.label(&mut m, &dir, turns) {
             log::warn!("full diarization: {e:#}");
         }
         self.go_on(id)?;
@@ -933,16 +944,25 @@ impl Engine {
             // without translations the recording is still worth finishing
             let tr = self.translator().inspect_err(|e| m.problem = Some(format!("{e:#}"))).ok();
             let problem = m.problem.clone();
-            let mut before: Vec<String> = vec![];
-            let target = m.target;
-            for s in &mut m.segments {
+            if let Some(tr) = tr {
+                let todo: Vec<(usize, Lang)> = (m.segments.iter().enumerate())
+                    .filter_map(|(i, s)| Some((i, translate_to(m.target, s.lang).filter(|_| s.translation.is_none())?)))
+                    .collect();
+                let one = |&(i, to): &(usize, Lang), done: &AtomicUsize| {
+                    self.go_on(id).ok()?;
+                    let before: Vec<String> = m.segments[i.saturating_sub(2)..i].iter().map(|s| s.text.clone()).collect();
+                    let x = tr.translate(&m.segments[i].text, to, &before).ok();
+                    done.fetch_add(1, Ordering::Relaxed);
+                    Some(x)
+                };
+                let mut found = vec![];
+                in_order(&todo, translate::AT_ONCE, one, |done, new| {
+                    emit(Event::Progress { step: "translation", done: Some(done as f32 / todo.len() as f32) });
+                    found.extend(new);
+                });
                 self.go_on(id)?;
-                if s.translation.is_none() && let Some(to) = translate_to(target, s.lang) {
-                    s.translation = tr.as_ref().and_then(|t| t.translate(&s.text, to, &before).ok());
-                }
-                before.push(s.text.clone());
-                if before.len() > 2 {
-                    before.remove(0);
+                for ((i, _), x) in todo.iter().zip(found) {
+                    m.segments[*i].translation = x;
                 }
             }
             let segments = std::mem::take(&mut m.segments);
@@ -981,7 +1001,7 @@ impl Engine {
     }
 
     /// Does for files what `record` does for devices: the raw audio, and everything that is said in it.
-    fn listen(&self, m: &mut Meeting, dir: &Path, files: &[PathBuf], emit: &dyn Fn(Event)) -> Result<()> {
+    fn listen(&self, m: &mut Meeting, dir: &Path, files: &[PathBuf], emit: &dyn Fn(Event)) -> Result<Turns> {
         emit(Event::step("read"));
         let mut mix = Wav::create(&dir.join("data/mix.wav"), HI)?;
         let mut raw = Wav::create(&dir.join("data/0.wav"), SR)?;
@@ -1010,47 +1030,53 @@ impl Engine {
         mix.finish().and(raw.finish()).context("the recording could not be written to disk")?;
 
         let asr = self.asr().context("speech models")?;
-        let audio = read_wav(&dir.join("data/0.wav"))?;
-        let mut t = LiveTrack::new(&asr, m.lang, m.terms.clone());
-        t.low_cpu = true;
-        let mut out = vec![];
-        let mut told: Option<Instant> = None;
+        let audio = Arc::new(read_wav(&dir.join("data/0.wav"))?);
         m.segments.clear();
-        let mut pieces = audio.chunks(SR).enumerate();
-        let mut open = true;
-        while open {
+        // On the GPU, so it costs little to do at the same time. Nothing waits for it when the user cancels.
+        let turns = (FAST != ExecutionMode::Cpu).then(|| {
+            let (audio, models) = (audio.clone(), self.paths.models.join("speakrs"));
+            std::thread::spawn(move || {
+                let mut d = Diarizer::open(&models)?;
+                ensure!(d.fast, "no GPU, so they wait for the processor");
+                d.run(&audio)
+            })
+        });
+        let over = || self.go_on(&m.id).is_err();
+        let tell = |done: f32| emit(Event::Progress { step: "listen", done: Some(done) });
+        // finding the language takes a small part of the time
+        const FIRST: f32 = 0.2;
+        let parts = match m.lang {
+            Some(lang) => Some(vec![Stretch { start: 0.0, end: audio.len() as f32 / SR as f32, lang }]),
+            None => asr.languages(&audio, &over, &|done| tell(done * FIRST)),
+        };
+        let before = if m.lang.is_none() { FIRST } else { 0.0 };
+        let mut segments: Vec<Segment> = vec![];
+        let read = parts.and_then(|parts| {
+            asr.reread(&audio, parts, m.lang.is_none(), &m.terms, &over, &mut |done, all| {
+                tell(before + done * (1.0 - before));
+                for (lang, words) in &all[segments.len().min(all.len())..] {
+                    let s = Segment::from_words(segments.len() as u32 + 1, 0, *lang, None, words.clone());
+                    segments.push(s.clone());
+                    self.store.update_live(&m.id, |now| now.segments.push(s.clone()));
+                    emit(Event::Segment { segment: s });
+                }
+            })
+        });
+        let Some(read) = read else {
             self.go_on(&m.id)?;
-            match pieces.next() {
-                Some((i, x)) => {
-                    if told.is_none_or(|t| t.elapsed() > Duration::from_millis(250)) {
-                        told = Some(Instant::now());
-                        emit(Event::Progress { step: "listen", done: Some((i * SR) as f32 / audio.len() as f32) });
-                    }
-                    t.push(x, &mut out);
-                }
-                None => {
-                    t.finish(&mut out);
-                    open = false;
-                }
-            }
-            for e in out.drain(..) {
-                let AsrEvent::Final(u) = e else { continue };
-                let s = Segment::from_words(m.segments.len() as u32 + 1, 0, u.lang, None, u.words);
-                m.segments.push(s.clone());
-                self.store.update_live(&m.id, |now| now.segments.push(s.clone()));
-                emit(Event::Segment { segment: s });
-            }
-        }
+            bail!("listening stopped");
+        };
+        m.segments = read.into_iter().enumerate().map(|(i, (lang, words))| Segment::from_words(i as u32 + 1, 0, lang, None, words)).collect();
         m.duration = total as f32 / HI as f32;
         self.store.update(&m.id, |now| {
             now.segments = m.segments.clone();
             now.duration = m.duration;
         })?;
-        Ok(())
+        Ok(turns)
     }
 
     /// Final words from a second look at each track. Speakers and translations of what did not change are kept.
-    fn reread(&self, m: &mut Meeting, dir: &Path) -> Result<()> {
+    fn reread(&self, m: &mut Meeting, dir: &Path, emit: &dyn Fn(Event)) -> Result<()> {
         let asr = self.asr()?;
         let mut next_id = m.segments.iter().map(|s| s.id).max().unwrap_or(0) + 1;
         for track in 0..m.sources.len() {
@@ -1063,7 +1089,8 @@ impl Engine {
             let spans: Vec<_> = heard.iter().map(|s| (s.start, s.end, s.lang)).collect();
             let parts = stretches(&spans, audio.len() as f32 / SR as f32);
             let over = || self.go_on(&m.id).is_err();
-            let Some(read) = asr.reread(&audio, parts, m.lang.is_none(), &m.terms, &over) else { return Ok(()) };
+            let mut progress = |done, _: &[_]| emit(Event::Progress { step: "text", done: Some(done) });
+            let Some(read) = asr.reread(&audio, parts, m.lang.is_none(), &m.terms, &over, &mut progress) else { return Ok(()) };
             let count = |i: &mut dyn Iterator<Item = usize>| i.sum::<usize>();
             let (was, now) = (count(&mut heard.iter().map(|s| s.words.len())), count(&mut read.iter().map(|r| r.1.len())));
             if now * 10 < was * 6 {
@@ -1088,15 +1115,23 @@ impl Engine {
     }
 
     /// Final speakers from a full pass over each track.
-    fn label(&self, m: &mut Meeting, dir: &Path) -> Result<()> {
-        let mut d = Diarizer::open(&self.paths.models.join("speakrs"))?;
+    fn label(&self, m: &mut Meeting, dir: &Path, ready: Turns) -> Result<()> {
+        let ready = ready.and_then(|t| t.join().ok()?.inspect_err(|e| log::warn!("speakers while reading: {e:#}")).ok());
+        let mut ready = ready.map(|t| vec![Ok(t)]).unwrap_or_default().into_iter();
+        let mut d = None;
         let mut next_id = m.segments.iter().map(|s| s.id).max().unwrap_or(0) + 1;
         let mut out = vec![];
         for track in 0..m.sources.len() {
             let (mine, rest): (Vec<Segment>, Vec<Segment>) =
                 std::mem::take(&mut m.segments).into_iter().partition(|s| s.track == track);
             m.segments = rest;
-            let turns = match read_wav(&dir.join(format!("data/{track}.wav"))).and_then(|a| d.run(&a)) {
+            let find = || {
+                if d.is_none() {
+                    d = Some(Diarizer::open(&self.paths.models.join("speakrs"))?);
+                }
+                d.as_mut().unwrap().run(&read_wav(&dir.join(format!("data/{track}.wav")))?)
+            };
+            let turns = match ready.next().unwrap_or_else(find) {
                 Ok(t) if !t.is_empty() && !mine.is_empty() => t,
                 r => {
                     if let Err(e) = r {
@@ -1184,7 +1219,7 @@ impl Engine {
         let _server = if llm.provider == Provider::Local {
             let (_, file) = self.paths.summary_models.iter().find(|m| m.0 == llm.model).context("no model selected")?;
             self.intact(file, cancel)?;
-            let s = llama::Server::start(&self.paths.llama, &file.path, LOCAL_CONTEXT, cancel)?;
+            let s = llama::Server::start(&self.paths.llama, &file.path, LOCAL_CONTEXT, 1, cancel)?;
             llm.base_url = format!("{}/v1", s.url);
             llm.key = s.key.clone();
             llm.model = "local".into();

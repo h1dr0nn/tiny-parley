@@ -39,8 +39,9 @@ pub struct Server {
 }
 
 impl Server {
-    /// `folder`: where llama.cpp is; `model`: the GGUF file; `context`: tokens.
-    pub fn start(folder: &Path, model: &Path, context: u32, cancel: &AtomicBool) -> Result<Self> {
+    /// `folder`: where llama.cpp is; `model`: the GGUF file; `context`: tokens, for each of the `slots` requests it
+    /// answers at once.
+    pub fn start(folder: &Path, model: &Path, context: u32, slots: u32, cancel: &AtomicBool) -> Result<Self> {
         let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
         let mut key = [0; 16];
         getrandom::fill(&mut key).map_err(|e| anyhow!("no random numbers: {e}"))?;
@@ -54,7 +55,7 @@ impl Server {
         let mut cmd = Command::new(&exe);
         cmd.arg("-m")
             .arg(model)
-            .args(["--host", "127.0.0.1", "--port", &port.to_string(), "-c", &context.to_string(), "--parallel", "1"])
+            .args(["--host", "127.0.0.1", "--port", &port.to_string(), "-c", &(context * slots).to_string(), "--parallel", &slots.to_string()])
             .args(["--no-webui", "--log-disable", "--jinja"])
             .env("LLAMA_API_KEY", &key)
             .current_dir(folder)
