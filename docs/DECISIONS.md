@@ -48,4 +48,6 @@
 
 **An added file goes the way of a recording.** Its sound is written as the same raw files, heard once to find the sentences and their languages, then read again, labelled, translated and summarized by the same steps. A file that is cut off by quitting starts over at the next start. It can be cancelled, which deletes only what the app made. The recording carries the date of the file, less its length, because summaries turn "next Friday" into a date. Only one file or recording is processed at a time; the others wait.
 
+**Files added together are parts of one recording.** Recorders split long recordings, and one meeting can have pauses. They are joined in the order of their names, numbers counted as numbers, with a second of silence between them so that no sentence runs across. The list can be reordered. Files that belong to different recordings are added one at a time.
+
 **Files are decoded by Symphonia and ropus on every system.** Each system has decoders of its own, but they differ in what they read and would need three implementations. These two are plain Rust and gave the same transcript for 13 kinds of files. Symphonia does not decode Opus, which voice messages and WebM use, so ropus does. AMR and WMA are not read.

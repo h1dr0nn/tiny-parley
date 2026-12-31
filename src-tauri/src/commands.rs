@@ -158,9 +158,9 @@ pub fn start(st: tauri::State<State>, options: Start) -> Out<Meeting> {
     r
 }
 
-/// Adds a file that was recorded with something else.
+/// Adds files that were recorded with something else.
 #[tauri::command(async)]
-pub fn import_file(st: tauri::State<State>, options: Import) -> Out<Meeting> {
+pub fn import_files(st: tauri::State<State>, options: Import) -> Out<Meeting> {
     st.engine.import(options).map_err(text)
 }
 

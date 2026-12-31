@@ -15,7 +15,7 @@ export type Source =
   | { type: "mic"; device: string | null }
   | { type: "system" }
   | { type: "app"; pid: number; name: string }
-  | { type: "import"; path: string }
+  | { type: "import"; path: string; more?: string[] }
   | { type: "file"; path: string; mic: boolean };
 
 export interface Segment {
@@ -140,8 +140,8 @@ export interface Start {
   terms: string[];
 }
 
-/** A file that is added instead of recorded. */
-export type Import = Omit<Start, "sources"> & { path: string };
+/** Files that are added instead of recorded, as the parts of one recording. */
+export type Import = Omit<Start, "sources"> & { paths: string[] };
 
 export type EngineEvent =
   | { type: "level"; levels: number[]; elapsed: number; paused: boolean }
@@ -166,7 +166,7 @@ export const api = {
   list: (query: string) => invoke<Entry[]>("list", { query }),
   get: (id: string) => invoke<Opened>("get", { id }),
   start: (options: Start) => invoke<Meeting>("start", { options }),
-  importFile: (options: Import) => invoke<Meeting>("import_file", { options }),
+  importFiles: (options: Import) => invoke<Meeting>("import_files", { options }),
   cancelImport: (id: string) => invoke<void>("cancel_import", { id }),
   stop: (id: string) => invoke<void>("stop", { id }),
   setSource: (id: string, track: number, source: Source | null) => invoke<void>("set_source", { id, track, source }),

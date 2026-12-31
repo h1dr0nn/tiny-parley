@@ -166,7 +166,9 @@ export const useStore = create<Store>((set, get) => ({
   },
 
   addFiles: (paths) => {
-    const good = paths.filter(canAdd);
+    // parts are usually numbered, and a drop has them in any order
+    const name = (p: string) => p.split(/[\\/]/).pop()!;
+    const good = paths.filter(canAdd).sort((a, b) => name(a).localeCompare(name(b), undefined, { numeric: true }));
     if (paths.length && !good.length) return get().tell(get().t.errors.kind, true);
     set((s) => ({ files: [...new Set([...s.files, ...good])] }));
     get().go({ name: "add" });

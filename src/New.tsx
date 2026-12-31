@@ -96,15 +96,13 @@ export function KindPicker({ o, label }: { o: Options; label: string }) {
   );
 }
 
-export function Details({ o, untitled }: { o: Options; /** Several files: each is called what its file is called. */ untitled?: boolean }) {
+export function Details({ o }: { o: Options }) {
   const t = useStore((s) => s.t);
   return (
     <Group title={t.details}>
-      {!untitled && (
-        <Row label={t.title}>
-          <TextField label={t.title} value={o.title} onChange={o.setTitle} placeholder={t.titleHint} className="bare" />
-        </Row>
-      )}
+      <Row label={t.title}>
+        <TextField label={t.title} value={o.title} onChange={o.setTitle} placeholder={t.titleHint} className="bare" />
+      </Row>
       <Row label={t.language}>
         <Select label={t.language} value={o.lang} onChange={o.setLang}
           options={[{ value: "auto", label: t.auto }, { value: "vi", label: t.vietnamese }, { value: "en", label: t.english }]} />

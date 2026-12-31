@@ -92,6 +92,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          node scripts/release-notes.mjs "$GITHUB_REF_NAME" > notes.md
+          published=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // "none"')
+          node scripts/release-notes.mjs "$GITHUB_REF_NAME" "$published" > notes.md
           cd out && sha256sum TinyParley-* > SHA256SUMS.txt && cat SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" * --draft --verify-tag --title "Tiny Parley ${GITHUB_REF_NAME#v}" --notes-file ../notes.md

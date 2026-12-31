@@ -51,10 +51,11 @@ pub struct Start {
     pub terms: Vec<String>,
 }
 
-/// A file that was recorded with something else.
+/// What was recorded with something else.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Import {
-    pub path: PathBuf,
+    /// Several are parts of one recording, in this order.
+    pub paths: Vec<PathBuf>,
     pub kind: Kind,
     pub title: String,
     pub lang: LangChoice,
@@ -335,26 +336,29 @@ impl Engine {
         Ok(m)
     }
 
-    /// Adds a file as if it had been recorded. Returns once it is known that it can be read; the rest happens in the
-    /// background, one file after another.
+    /// Adds files as if they had been one recording. Returns once it is known that they can be read; the rest happens in
+    /// the background, one recording after another.
     pub fn import(self: &Arc<Self>, i: Import) -> Result<Meeting> {
         if i.kind == Kind::Translate && !self.can_translate() {
             bail!("the translation model is not downloaded");
         }
-        let mut file = Reader::open(&i.path)?;
-        let mut start = vec![];
-        while start.is_empty() {
-            if !file.next(&mut start)? {
-                bail!("the file has no sound");
-            }
+        let mut lengths = vec![];
+        for p in &i.paths {
+            let name = p.file_name().unwrap_or_default().to_string_lossy();
+            lengths.push(length(p).map_err(|e| anyhow!("in {name}: {e:#}"))?);
         }
+        let mut more = i.paths;
+        if more.is_empty() {
+            bail!("no file selected");
+        }
+        let path = more.remove(0);
         // files get this date when their recording ends
-        let written = std::fs::metadata(&i.path).and_then(|m| m.modified()).ok();
+        let written = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
         let now = chrono::Utc::now();
         let ended = written.map_or(now, chrono::DateTime::<chrono::Utc>::from).min(now);
-        let started = ended.timestamp_millis() - (file.secs.unwrap_or(0.0) * 1000.0) as i64;
-        let name = i.path.file_stem().map(|n| n.to_string_lossy().trim().to_string()).unwrap_or_default();
-        let source = Source::Import { path: i.path };
+        let started = ended.timestamp_millis() - (lengths[0].unwrap_or(0.0) * 1000.0) as i64;
+        let name = path.file_stem().map(|n| n.to_string_lossy().trim().to_string()).unwrap_or_default();
+        let source = Source::Import { path, more };
         let s = Start { kind: i.kind, title: i.title, lang: i.lang, sources: vec![source], target: i.target, terms: i.terms };
         let m = new_meeting(&s, &name, Status::Processing, started);
         self.store.create(m.clone())?;
@@ -372,7 +376,7 @@ impl Engine {
 
     /// Stops working on a file that was added and forgets it. The file itself stays where it is.
     pub fn cancel_import(&self, id: &str) -> Result<()> {
-        let unfinished = |m: &Meeting| m.status != Status::Ready && imported(m).is_some();
+        let unfinished = |m: &Meeting| m.status != Status::Ready && !imported(m).is_empty();
         if self.store.read(id, unfinished) != Some(true) {
             bail!("the recording is finished");
         }
@@ -837,11 +841,13 @@ impl Engine {
         if self.closing.load(Ordering::Relaxed) {
             return;
         }
-        let file = self.store.read(id, |m| imported(m).map(Path::to_path_buf)).flatten();
+        let files = self.store.read(id, imported).unwrap_or_default();
         let result = self.finish_steps(id, &emit);
-        // on Android it is a copy made for this
-        if cfg!(target_os = "android") && !self.closing.load(Ordering::Relaxed) && let Some(f) = file {
-            let _ = std::fs::remove_file(f);
+        // on Android they are copies made for this
+        if cfg!(target_os = "android") && !self.closing.load(Ordering::Relaxed) {
+            for f in files {
+                let _ = std::fs::remove_file(f);
+            }
         }
         if self.dropped.lock().remove(id) {
             if let Err(e) = self.store.remove(id) {
@@ -880,10 +886,9 @@ impl Engine {
         let dir = self.store.dir(id).context("recording not found")?;
         let mut m = self.store.get(id).context("recording not found")?;
         self.go_on(id)?;
-        if let Some(file) = imported(&m).map(Path::to_path_buf)
-            && m.duration == 0.0
-        {
-            self.listen(&mut m, &dir, &file, emit).inspect_err(|_| {
+        let files = imported(&m);
+        if !files.is_empty() && m.duration == 0.0 {
+            self.listen(&mut m, &dir, &files, emit).inspect_err(|_| {
                 // unlike a recording's, they can be made again, and the disk may be full because of them
                 for f in ["data/mix.wav", "data/0.wav"] {
                     let _ = std::fs::remove_file(dir.join(f));
@@ -975,25 +980,32 @@ impl Engine {
         Ok(())
     }
 
-    /// Does for a file what `record` does for devices: the raw audio, and everything that is said in it.
-    fn listen(&self, m: &mut Meeting, dir: &Path, file: &Path, emit: &dyn Fn(Event)) -> Result<()> {
+    /// Does for files what `record` does for devices: the raw audio, and everything that is said in it.
+    fn listen(&self, m: &mut Meeting, dir: &Path, files: &[PathBuf], emit: &dyn Fn(Event)) -> Result<()> {
         emit(Event::step("read"));
-        let mut r = Reader::open(file)?;
         let mut mix = Wav::create(&dir.join("data/mix.wav"), HI)?;
         let mut raw = Wav::create(&dir.join("data/0.wav"), SR)?;
         let mut down = Decimator::default();
-        let (mut buf, mut total, mut more) = (vec![], 0, true);
-        while more {
-            self.go_on(&m.id)?;
-            while more && buf.len() < HI {
-                more = r.next(&mut buf)?;
+        let (mut buf, mut total) = (vec![], 0);
+        for (i, file) in files.iter().enumerate() {
+            let mut r = Reader::open(file)?;
+            if i > 0 {
+                // a sentence does not go on in the next file
+                buf.resize(HI, 0.0);
             }
-            if !more {
-                buf.resize(buf.len().next_multiple_of(3), 0.0);
+            let mut more = true;
+            while more {
+                self.go_on(&m.id)?;
+                while more && buf.len() < HI {
+                    more = r.next(&mut buf)?;
+                }
+                if !more {
+                    buf.resize(buf.len().next_multiple_of(3), 0.0);
+                }
+                let x: Vec<f32> = buf.drain(..buf.len() / 3 * 3).collect();
+                total += x.len();
+                mix.write(&x).and_then(|_| raw.write(&down.run(&x))).context("the recording could not be written to disk")?;
             }
-            let x: Vec<f32> = buf.drain(..buf.len() / 3 * 3).collect();
-            total += x.len();
-            mix.write(&x).and_then(|_| raw.write(&down.run(&x))).context("the recording could not be written to disk")?;
         }
         mix.finish().and(raw.finish()).context("the recording could not be written to disk")?;
 
@@ -1346,12 +1358,24 @@ fn new_meeting(s: &Start, usual: &str, status: Status, started: i64) -> Meeting 
     }
 }
 
-/// The file this came from, if it was added and not recorded.
-fn imported(m: &Meeting) -> Option<&Path> {
+/// The files this came from, if it was added and not recorded.
+fn imported(m: &Meeting) -> Vec<PathBuf> {
     match &m.sources[..] {
-        [Source::Import { path }] => Some(path),
-        _ => None,
+        [Source::Import { path, more }] => std::iter::once(path).chain(more).cloned().collect(),
+        _ => vec![],
     }
+}
+
+/// In seconds, when the file says so. Fails when there is nothing to hear in it.
+fn length(file: &Path) -> Result<Option<f32>> {
+    let mut r = Reader::open(file)?;
+    let mut start = vec![];
+    while start.is_empty() {
+        if !r.next(&mut start)? {
+            bail!("the file has no sound");
+        }
+    }
+    Ok(r.secs)
 }
 
 enum Heard {

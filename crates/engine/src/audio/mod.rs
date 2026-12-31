@@ -32,8 +32,13 @@ pub enum Source {
     System,
     /// One application and its child processes.
     App { pid: u32, name: String },
-    /// An audio or video file that was added instead of recorded. Read once, then not needed any more.
-    Import { path: std::path::PathBuf },
+    /// An audio or video file that was added instead of recorded, and those that go on after it. Read once, then not
+    /// needed any more.
+    Import {
+        path: std::path::PathBuf,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        more: Vec<std::path::PathBuf>,
+    },
     /// Plays a 16 kHz WAV file in real time, for automated runs.
     #[cfg(feature = "sim")]
     File { path: String, mic: bool },

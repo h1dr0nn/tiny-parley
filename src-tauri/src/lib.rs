@@ -309,7 +309,7 @@ pub fn run() {
             commands::list,
             commands::get,
             commands::start,
-            commands::import_file,
+            commands::import_files,
             commands::cancel_import,
             commands::stop,
             commands::pause,

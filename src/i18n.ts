@@ -110,6 +110,8 @@ const vi = {
   files: "File",
   chooseFiles: "Chọn file",
   addMore: "Thêm file",
+  moveUp: "Đưa lên",
+  joinHint: "Các file được nối thành một bản ghi theo thứ tự này.",
   dropTitle: "Kéo thả file vào đây",
   dropHint: "File âm thanh hoặc video: M4A, MP3, WAV, MP4, MOV và nhiều loại khác. File gốc được giữ nguyên.",
   dropNow: "Thả để thêm bản ghi",
@@ -396,6 +398,8 @@ const en: Text = {
   files: "Files",
   chooseFiles: "Choose Files",
   addMore: "Add Files",
+  moveUp: "Move Up",
+  joinHint: "The files become one recording, in this order.",
   dropTitle: "Drop Files Here",
   dropHint: "Audio or video: M4A, MP3, WAV, MP4, MOV and more. The original file stays as it is.",
   dropNow: "Drop to Add Recording",
@@ -635,7 +639,10 @@ export function explain(e: unknown, t: Text): string {
     [/audio device|0x8889|0x80070005|0x80070490|microphone/i, t.errors.mic],
     [/all audio sources closed/, t.errors.closed],
   ];
-  return known.find(([r]) => r.test(s))?.[1] ?? s;
+  // several files can be added at once
+  const file = /^in (.+?): (?=unknown kind of file|the file )/.exec(s)?.[1];
+  const text = known.find(([r]) => r.test(s))?.[1] ?? s;
+  return file ? `${file}: ${text}` : text;
 }
 
 export function clock(s: number): string {

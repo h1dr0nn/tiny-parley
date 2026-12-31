@@ -1,7 +1,7 @@
 //! Records WAV files in real time through the whole engine and prints what the app would show.
 //!   sim <models> <llama> <gguf> <out> <meeting|translate> <mic.wav|-> [remote.wav]
 //! STEPS changes things on the way, each after so many seconds: "8 0=other.wav; 16 1=off; 20 to=en"
-//! IMPORT=1 adds <mic.wav>, any audio or video file, instead of recording it. CANCEL=2 gives that up after 2 seconds.
+//! IMPORT=1 adds the files, of any audio or video kind, as one recording instead of recording them. CANCEL=2 gives that up after 2 seconds.
 //! RESUME=1 records nothing and finishes what a crash left in <out>. TRASH=1 throws the recording away at the end.
 use engine::{asr::Lang, audio::Source, llm::{Llm, Provider}, recorder::*, store::Kind};
 use std::{sync::Arc, time::Duration};
@@ -40,7 +40,7 @@ fn main() {
     let kind = if a[5] == "translate" { Kind::Translate } else { Kind::Meeting };
     if std::env::var("IMPORT").is_ok() {
         let began = std::time::Instant::now();
-        let add = Import { path: a[6].clone().into(), kind, title: String::new(), lang: None, target: None, terms: vec![] };
+        let add = Import { paths: a[6..].iter().map(Into::into).collect(), kind, title: String::new(), lang: None, target: None, terms: vec![] };
         let m = e.import(add).unwrap();
         if let Some(s) = std::env::var("CANCEL").ok().and_then(|s| s.parse().ok()) {
             std::thread::sleep(Duration::from_secs_f32(s));

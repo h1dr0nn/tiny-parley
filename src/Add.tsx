@@ -8,12 +8,14 @@ import { Details, KindPicker, fileName, useOptions } from "./New";
 import { fileKinds, useStore } from "./store";
 import { Group, IconButton, Row, Spinner } from "./ui";
 
-/** A recording made with something else: the file goes through the same steps as one made here. */
+/** A recording made with something else, in one or more files: it goes through the same steps as one made here. */
 export function Add() {
   const { t, files, addFiles, go, run, refresh } = useStore();
   const o = useOptions();
   const [busy, setBusy] = useState<"choosing" | "adding" | null>(null);
   const leave = (path: string) => useStore.setState((s) => ({ files: s.files.filter((f) => f !== path) }));
+
+  const up = (i: number) => useStore.setState((s) => ({ files: s.files.with(i - 1, s.files[i]).with(i, s.files[i - 1]) }));
 
   const choose = async () => {
     setBusy("choosing");
@@ -29,17 +31,12 @@ export function Add() {
   const add = async () => {
     setBusy("adding");
     useStore.setState({ notice: null });
-    let first = "";
-    for (const path of files) {
-      const title = files.length > 1 ? "" : o.chosen.title;
-      // what cannot be read stays in the list, with the reason on screen
-      const ok = await run(api.importFile({ ...o.chosen, title, path }).then((m) => { first ||= m.id; }));
-      if (ok) leave(path);
-      else break;
-    }
+    let id = "";
+    const ok = await run(api.importFiles({ ...o.chosen, paths: files }).then((m) => { id = m.id; }));
     setBusy(null);
-    if (!first) return;
-    if (!useStore.getState().files.length) go({ name: "recording", id: first });
+    if (!ok) return;
+    useStore.setState({ files: [] });
+    go({ name: "recording", id });
     await refresh();
   };
 
@@ -52,9 +49,10 @@ export function Add() {
         <div className="form">
           <KindPicker o={o} label={t.addRecording} />
           {files.length ? (
-            <Group title={t.files}>
-              {files.map((f) => (
+            <Group title={t.files} hint={files.length > 1 ? t.joinHint : undefined}>
+              {files.map((f, i) => (
                 <Row key={f} icon="doc" label={<span className="file-name">{fileName(f)}</span>}>
+                  {i > 0 && <IconButton icon="up" label={t.moveUp} onClick={() => up(i)} />}
                   <IconButton icon="minus" label={t.remove} onClick={() => leave(f)} />
                 </Row>
               ))}
@@ -73,7 +71,7 @@ export function Add() {
               <span className="btn">{t.chooseFiles}</span>
             </button>
           )}
-          <Details o={o} untitled={files.length > 1} />
+          <Details o={o} />
         </div>
       </div>
       <div className="dock">
