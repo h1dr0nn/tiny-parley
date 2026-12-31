@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a new minor version can change how things work.
 
+## 0.4.5 - 2026-12-31
+
+- When a newer version is out, a button at the top right shows what is new and installs it
+- Models being downloaded are shown there too, with the progress and a way to cancel
+- A newer version is noticed within hours, also after the computer slept or was offline
+- The left edge of the sidebar is no longer cut off in narrow windows
+
 ## 0.4.4 - 2026-12-31
 
 - Summaries say what was concluded in full sentences instead of repeating what people said word for word

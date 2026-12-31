@@ -12,6 +12,7 @@ use tauri::AppHandle;
 pub struct Found {
     version: String,
     size: u64,
+    news: Vec<String>,
 }
 
 #[tauri::command(async)]
@@ -21,7 +22,7 @@ pub fn check_update(st: tauri::State<State>) -> Out<Option<Found>> {
         // what an earlier update left behind
         let _ = std::fs::remove_dir_all(&st.updates);
     }
-    let answer = found.as_ref().map(|r| Found { version: r.version.clone(), size: r.size });
+    let answer = found.as_ref().map(|r| Found { version: r.version.clone(), size: r.size, news: r.news.clone() });
     *st.update.lock() = found;
     Ok(answer)
 }

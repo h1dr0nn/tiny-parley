@@ -28,6 +28,7 @@ const paths = {
   text: <path d="m2.6 15 3.9-10 3.9 10M4 11.600h5M17 9.400V15M17 12.200a2.5 2.8 0 1 1-5 0 2.5 2.8 0 0 1 5 0z" />,
   help: <><circle cx="10" cy="10" r="7" /><path d="M7.9 8.100a2.1 2.1 0 1 1 3.1 1.900c-.7.4-1 .8-1 1.500M10 13.800v.1" /></>,
   import: <><path d="M10 2.6v9.4M6.8 8.8 10 12l3.2-3.2" /><path d="M6.4 7.6H5.2A1.2 1.2 0 0 0 4 8.8v7A1.2 1.2 0 0 0 5.2 17h9.6a1.2 1.2 0 0 0 1.2-1.2v-7a1.2 1.2 0 0 0-1.2-1.2h-1.2" /></>,
+  download: <><circle cx="10" cy="10" r="7.2" /><path d="M10 6.2v7M7.2 10.6 10 13.4l2.8-2.8" /></>,
   external: <path d="M6.4 13.6 13.8 6.2M7.6 5.8h6.6v6.6" />,
   more: <><circle cx="4.6" cy="10" r=".9" fill="currentColor" /><circle cx="10" cy="10" r=".9" fill="currentColor" /><circle cx="15.4" cy="10" r=".9" fill="currentColor" /></>,
   pencil: <path d="m4 16 .7-3.4 8.6-8.6a1.5 1.5 0 0 1 2.1 0l.6.6a1.5 1.5 0 0 1 0 2.1L7.4 15.3z" />,

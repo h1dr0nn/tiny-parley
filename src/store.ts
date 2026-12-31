@@ -88,7 +88,8 @@ interface Store {
   run: (p: Promise<unknown>) => Promise<boolean>;
   tell: (text: string, bad?: boolean) => void;
   download: (m: ModelName) => Promise<void>;
-  checkUpdate: () => Promise<void>;
+  /** Resolves to whether GitHub answered. When `quiet`, only an answer changes what is shown. */
+  checkUpdate: (quiet?: boolean) => Promise<boolean>;
   installUpdate: () => Promise<void>;
 }
 
@@ -96,6 +97,9 @@ interface Store {
 export const fileKinds = ["m4a", "mp3", "wav", "aac", "flac", "ogg", "oga", "opus", "aif", "aiff", "caf", "mp4", "m4v", "mov", "mkv", "webm"];
 // on a phone the picker shows only sound and video, sometimes without an ending
 const canAdd = (path: string) => isPhone || fileKinds.includes(path.split(".").pop()!.toLowerCase());
+
+const UPDATE_EVERY = 6 * 3600_000;
+const UPDATE_RETRY = 15 * 60_000;
 
 let noticeTimer = 0;
 
@@ -134,11 +138,17 @@ export const useStore = create<Store>((set, get) => ({
       });
     });
     await get().refresh();
-    const look = () => {
-      if (!get().app?.settings.manualUpdates) void get().checkUpdate();
+    // a timer stands still while the computer sleeps, so the clock decides, also when the app comes to the front
+    let next = Date.now() + 5_000;
+    const look = async () => {
+      if (Date.now() < next || !navigator.onLine || get().app?.settings.manualUpdates) return;
+      next = Date.now() + UPDATE_RETRY;
+      if (await get().checkUpdate(true)) next = Date.now() + UPDATE_EVERY;
     };
-    window.setTimeout(look, 10_000);
-    window.setInterval(look, 24 * 3600_000);
+    window.setTimeout(look, 6_000);
+    window.setInterval(look, 5 * 60_000);
+    for (const e of ["focus", "online"]) window.addEventListener(e, () => void look());
+    document.addEventListener("visibilitychange", () => void look());
   },
 
   refresh: async () => {
@@ -228,15 +238,21 @@ export const useStore = create<Store>((set, get) => ({
     await get().refresh();
   },
 
-  checkUpdate: async () => {
-    const u = get().update;
-    if (u.state === "checking" || (u.state === "found" && u.have != null)) return;
-    set({ update: { state: "checking" } });
+  checkUpdate: async (quiet = false) => {
+    const loading = () => {
+      const u = get().update;
+      return u.state === "found" && u.have != null;
+    };
+    if (get().update.state === "checking" || loading()) return false;
+    if (!quiet) set({ update: { state: "checking" } });
     try {
       const found = await api.checkUpdate();
-      set({ update: found ? { state: "found", found } : { state: "none" } });
+      // the download may have been started meanwhile
+      if (!loading()) set({ update: found ? { state: "found", found } : { state: "none" } });
+      return true;
     } catch (e) {
-      set({ update: { state: "failed", why: explain(e, get().t) } });
+      if (!quiet) set({ update: { state: "failed", why: explain(e, get().t) } });
+      return false;
     }
   },
 

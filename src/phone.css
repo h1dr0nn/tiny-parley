@@ -538,7 +538,7 @@
   }
 }
 
-[data-os="android"] .popover:is(.speaker-edit, .rewrite, .send) {
+[data-os="android"] .popover:is(.speaker-edit, .rewrite, .send, .downloads-box) {
   padding: 18px 16px calc(var(--bottom) + 18px);
 }
 
@@ -758,4 +758,16 @@
   position: absolute;
   top: 8px;
   left: calc(50% + 14px);
+}
+
+[data-os="android"] .downloads-box h3 {
+  font-size: 18px;
+}
+
+[data-os="android"] .downloads-box :is(small, p, ul) {
+  font-size: 15px;
+}
+
+[data-os="android"] .update-actions .btn {
+  flex: 1;
 }

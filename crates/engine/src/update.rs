@@ -19,6 +19,8 @@ const FILE: &str = if cfg!(target_os = "android") {
 pub struct Release {
     pub version: String,
     pub page: String,
+    /// The first things its notes name.
+    pub news: Vec<String>,
     pub name: String,
     pub url: String,
     pub size: u64,
@@ -29,6 +31,7 @@ pub struct Release {
 struct Latest {
     tag_name: String,
     html_url: String,
+    body: Option<String>,
     assets: Vec<Asset>,
 }
 
@@ -76,7 +79,13 @@ fn pick(json: &str, current: &str, file: &str) -> Result<Option<Release>> {
         bail!("the release has a file with a wrong name");
     }
     let sha256 = a.digest.as_deref().and_then(|d| d.strip_prefix("sha256:")).context("the release has no checksum")?;
-    Ok(Some(Release { version: version.into(), page: r.html_url, url: a.browser_download_url, size: a.size, sha256: sha256.into(), name: a.name }))
+    Ok(Some(Release { version: version.into(), page: r.html_url, news: news(r.body.as_deref().unwrap_or_default()), url: a.browser_download_url, size: a.size, sha256: sha256.into(), name: a.name }))
+}
+
+/// The first points of the notes, as plain text. What follows them is about downloading.
+fn news(notes: &str) -> Vec<String> {
+    let points = notes.lines().take_while(|l| !l.starts_with("## Download"));
+    points.filter_map(|l| l.strip_prefix("- ")).take(4).map(|l| l.replace("**", "").replace('`', "").trim().to_string()).collect()
 }
 
 fn number(v: &str) -> Option<[u32; 3]> {
@@ -88,6 +97,14 @@ fn number(v: &str) -> Option<[u32; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn news_is_what_the_notes_name_first() {
+        let notes = "## 0.5.0\r\n\r\n- **One** `x`\r\n- Two\r\n\r\n## 0.4.9\r\n\r\n- Three\r\n\r\n## Downloads\r\n\r\n- No\r\n";
+        assert_eq!(news(notes), ["One x", "Two", "Three"]);
+        assert_eq!(news(&"- a\n".repeat(9)).len(), 4);
+        assert!(news("").is_empty());
+    }
 
     #[test]
     fn finds_only_newer_releases_with_a_file_and_a_checksum() {

@@ -2,12 +2,13 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { type ReactNode, useEffect, useState } from "react";
 import { type Lang, type Provider, type Settings as Saved, type Theme, api, isPhone } from "./api";
 import { Download, modelNames, summaryModels } from "./Download";
-import { bytes, explain } from "./i18n";
+import { explain } from "./i18n";
 import { Icon, type IconName } from "./icons";
 import { modelName, writesText } from "./models";
 import { Licenses } from "./phone";
 import { type SettingsTab, useStore } from "./store";
-import { Button, Group, IconButton, LinkRow, Modal, Parts, Progress, Row, Segmented, Select, Spinner, Switch, TextArea, TextField } from "./ui";
+import { Button, Group, IconButton, LinkRow, Modal, Parts, Row, Segmented, Select, Spinner, Switch, TextArea, TextField } from "./ui";
+import { Loading } from "./Downloads";
 
 function useDraft(value: string, save: (v: string) => void): [string, (v: string) => void, () => void] {
   const [text, setText] = useState(value);
@@ -210,19 +211,7 @@ function Updates({ version }: { version: string }) {
       <Row label={t.autoUpdates} hint={t.autoUpdatesHint}>
         <Switch label={t.autoUpdates} on={!app.settings.manualUpdates} onChange={(on) => void save({ manualUpdates: !on })} />
       </Row>
-      {loading ? (
-        <Row stacked label={
-          <span className="split">
-            <span>{u.have === u.found.size ? t.installing : t.updateLoading(u.found.version)}</span>
-            <span className="num dim">{bytes(u.have ?? 0, app.lang)} / {bytes(u.found.size, app.lang)}</span>
-          </span>
-        }>
-          <div className="download">
-            <Progress value={u.have === u.found.size ? null : (u.have ?? 0) / u.found.size} />
-            <Button disabled={u.have === u.found.size} onClick={() => void api.cancelUpdate()}>{t.cancel}</Button>
-          </div>
-        </Row>
-      ) : (
+      {loading ? <Loading found={u.found} have={u.have ?? 0} /> : (
         <Row label={status}>
           {u.state === "checking" && <Spinner />}
           {u.state === "found" && !isPhone && <Button onClick={() => void run(api.openUpdate())}>{t.whatsNew}</Button>}

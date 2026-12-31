@@ -4,6 +4,7 @@ import { AppMenu } from "./AppMenu";
 import { isPhone } from "./api";
 import { home, useStore } from "./store";
 import { IconButton } from "./ui";
+import { Downloads } from "./Downloads";
 
 /** Minimise, maximise and close as Windows has them. On macOS the system draws its own. */
 export function WindowButtons() {
@@ -56,6 +57,7 @@ export function Toolbar({ children }: { children?: ReactNode }) {
     <header className="toolbar" data-tauri-drag-region>
       {isPhone && <IconButton icon="back" label={t.back} onClick={() => go(home)} />}
       {children}
+      {!isPhone && <Downloads />}
     </header>
   );
 }

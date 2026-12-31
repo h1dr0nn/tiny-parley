@@ -7,6 +7,7 @@ import { home, useStore } from "./store";
 import { Doc } from "./Summary";
 import { Icon } from "./icons";
 import { IconButton, type Item, LinkRow, MenuList, Modal, Popover, Segmented } from "./ui";
+import { Downloads } from "./Downloads";
 
 /** The first page: every recording, and the way to a new one within reach of a thumb. */
 export function List() {
@@ -16,6 +17,7 @@ export function List() {
       <header className="toolbar">
         <h1>Tiny Parley</h1>
         <span className="grow" />
+        <Downloads />
         <IconButton icon="import" label={t.addRecording} onClick={() => go({ name: "add" })} />
         <IconButton icon="gear" label={t.settings} onClick={() => useStore.setState({ settings: "general" })} />
       </header>

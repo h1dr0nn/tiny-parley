@@ -711,6 +711,66 @@ html:not(.unfocused) .entry[aria-current] + .entry-more .icon-btn {
   display: inline-grid;
 }
 
+/* only there while it has something to show, so it may stand out */
+.downloads {
+  display: grid;
+  flex: none;
+  margin-left: auto;
+  animation: fade 0.3s;
+}
+
+.downloads .icon-btn {
+  color: var(--accent);
+}
+
+.downloads-box {
+  width: 340px;
+  padding: 16px;
+}
+
+.downloads-box h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.downloads-box section > small,
+.downloads-box section > p {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.downloads-box ul {
+  margin: 12px 0 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  list-style: disc;
+}
+
+.downloads-box section > p {
+  margin-top: 12px;
+}
+
+.popover.downloads-box .row {
+  margin: 0;
+  padding: 0;
+}
+
+.popover.downloads-box > :is(.row, section) + :is(.row, section) {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
 .tip,
 .popover,
 .glass,
@@ -2419,6 +2479,10 @@ main .pane .scroll {
 @media (max-width: 980px) {
   .window {
     grid-template-columns: 220px minmax(0, 1fr);
+  }
+
+  .sidebar {
+    width: 220px;
   }
   .page {
     padding-inline: 24px;

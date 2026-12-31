@@ -117,6 +117,8 @@ export interface AppState {
 export interface Found {
   version: string;
   size: number;
+  /** The first points of its notes, in English. */
+  news: string[];
 }
 
 export interface Device {
