@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a new minor version can change how things work.
 
-## Unreleased
+## 0.3.1 - 2026-12-31
 
 - Short facts, such as the date and length of a recording, are parted by a thin line
 
