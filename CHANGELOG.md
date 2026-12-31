@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a new minor version can change how things work.
 
+## 0.4.2 - 2026-12-31
+
+- The foot of the sidebar opens a menu with appearance, text size, language, models, the recordings folder and help
+- Menus can be used with the arrow keys as soon as they open
+- The blue outline shows only while moving with the keyboard, no longer around whole windows
+
 ## 0.4.1 - 2026-12-31
 
 - Files that are added together become one recording, in the order of the list, which can be changed

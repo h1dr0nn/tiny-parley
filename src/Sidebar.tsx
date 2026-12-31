@@ -1,8 +1,12 @@
 import { useRef, useState } from "react";
-import { type Entry, type Kind, api, isPhone } from "./api";
+import { type Entry, type Kind, type Lang, api, isPhone } from "./api";
+import { lookForUpdate } from "./AppMenu";
+import { modelNames } from "./Download";
 import { Icon, type IconName } from "./icons";
 import { type Text, clock, length } from "./i18n";
-import { askTrash, useStore } from "./store";
+import { modelName } from "./models";
+import { TextSize, ThemePicker } from "./Settings";
+import { type SettingsTab, askTrash, useStore } from "./store";
 import { ContextMenu, type Item, MenuButton, Parts } from "./ui";
 
 function day(e: Entry, t: Text, lang: string): string {
@@ -125,9 +129,50 @@ export function Entries() {
   );
 }
 
+/** The foot of the sidebar: what is changed often, and the way to everything else. */
+function Quick() {
+  const { t, app, run, save, update } = useStore();
+  if (!app) return null;
+  const s = app.settings;
+  const settings = (tab: SettingsTab) => () => useStore.setState({ settings: tab });
+  const web = (link: string) => () => void run(api.openLink(link));
+  const language = (ui: Lang, label: string): Item => ({ label, checked: app.lang === ui, onClick: () => void save({ ui }) });
+  const model = s.provider === "local" ? modelNames[app.localModel] : s.provider && s.models[s.provider] ? modelName(s.models[s.provider]!) : undefined;
+  const items = (): Item[] => [
+    ...(update.state === "found" ? [{ label: t.updateFound(update.found.version), icon: "refresh", onClick: settings("about") } as Item, "line" as const] : []),
+    { label: t.appearance, icon: "sun", control: <ThemePicker /> },
+    { label: t.textSizeShort, icon: "text", control: <TextSize /> },
+    { label: t.languageShort, icon: "globe", hint: app.lang === "vi" ? "Tiếng Việt" : "English", items: [language("en", "English"), language("vi", "Tiếng Việt")] },
+    "line",
+    { label: `${t.settings}…`, icon: "gear", hint: app.os === "macos" ? "⌘," : "Ctrl+,", onClick: settings("general") },
+    { label: t.models, icon: "chip", hint: model, onClick: settings("models") },
+    { label: t.openRecordings, icon: "folder", onClick: () => void run(api.reveal(null)) },
+    "line",
+    {
+      label: t.menuHelp,
+      icon: "help",
+      items: [
+        { label: t.about, onClick: settings("about") },
+        { label: t.checkUpdates, onClick: lookForUpdate },
+        "line",
+        { label: t.reportProblem, onClick: web("issues") },
+        { label: t.sourceCode, onClick: web("source") },
+        { label: t.licenses, onClick: web("licenses") },
+      ],
+    },
+  ];
+  return (
+    <MenuButton label={t.quickMenu} className="side-row quick-open" items={items}>
+      <span className="app-icon" />
+      <span className="grow">Tiny Parley</span>
+      {update.state === "found" ? <span className="dot" /> : <span className="hint num">{app.version}</span>}
+      <Icon name="chevrons" size={14} />
+    </MenuButton>
+  );
+}
+
 export function Sidebar() {
   const { t, app, page, go, entries, filter, narrow } = useStore();
-  const update = useStore((s) => s.update.state === "found");
   const filters: { kind: Kind | null; label: string; icon: IconName; color: string }[] = [
     { kind: null, label: t.all, icon: "tray", color: "var(--blue)" },
     { kind: "meeting", label: t.meetings, icon: "people", color: "var(--orange)" },
@@ -159,11 +204,7 @@ export function Sidebar() {
       </nav>
       <Entries />
       <div className="sidebar-bottom">
-        <button type="button" className="side-row" aria-haspopup="dialog" onClick={() => useStore.setState({ settings: "general" })}>
-          <Icon name="gear" size={17} />
-          {t.settings}
-          {update && <span className="dot" />}
-        </button>
+        <Quick />
       </div>
     </aside>
   );

@@ -126,7 +126,9 @@ button {
   white-space: nowrap;
 }
 
-:focus-visible {
+/* where typing goes, and what the keys act on while someone moves with them; never a whole window or menu */
+:where(input, textarea):focus-visible,
+:where(.keys) :focus-visible:where(:not([tabindex="-1"])) {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 50%, transparent) !important;
 }
 
@@ -360,6 +362,33 @@ kbd {
 
 .filter-icon {
   display: grid;
+}
+
+.side-row.quick-open {
+  height: 38px;
+  padding: 0 8px 0 7px;
+  border-radius: 11px;
+  font-weight: 500;
+}
+
+.side-row.quick-open[aria-expanded="true"] {
+  background: var(--side-on);
+}
+
+.quick-open .app-icon {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+
+.quick-open .hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.quick-open > .icon {
+  color: var(--text-3);
 }
 
 /* something new waits behind this row */
@@ -941,7 +970,7 @@ html:not(.unfocused) .entry[aria-current] + .entry-more .icon-btn {
   padding: 5px;
 }
 
-.menu button {
+.menu > button {
   width: 100%;
   min-height: 27px;
   display: flex;
@@ -953,25 +982,25 @@ html:not(.unfocused) .entry[aria-current] + .entry-more .icon-btn {
   box-shadow: none !important;
 }
 
-.menu button[aria-expanded="true"]:not(:focus) {
+.menu > button[aria-expanded="true"]:not(:focus) {
   background: var(--fill-2);
 }
 
-.menu button:focus,
+.menu > button:focus,
 .speaker-edit .menu button:hover {
   background: var(--accent);
   color: #fff;
 }
 
-.menu button:focus .hint {
+.menu > button:focus .hint {
   color: inherit;
 }
 
-.menu button.danger:not(:focus) {
+.menu > button.danger:not(:focus) {
   color: var(--red-text);
 }
 
-.menu button:disabled {
+.menu > button:disabled {
   opacity: 0.4;
 }
 
@@ -989,6 +1018,20 @@ html:not(.unfocused) .entry[aria-current] + .entry-more .icon-btn {
   width: 14px;
   margin-left: -4px;
   display: grid;
+}
+
+.menu-control {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 10px;
+}
+
+.menu-control .segmented button {
+  display: grid;
+  place-items: center;
+  padding: 0 9px;
 }
 
 .menu hr {

@@ -39,14 +39,24 @@ export function App() {
     const menu = (e: Event) => {
       if (!(e.target as Element).closest("input, textarea")) e.preventDefault();
     };
+    // the browser takes any key, even a shortcut, for moving with the keys
+    const keys = (on: boolean) => document.documentElement.classList.toggle("keys", on);
+    const pointer = () => keys(false);
+    const moving = (e: KeyboardEvent) => {
+      if (e.key === "Tab" || (e.key.startsWith("Arrow") && !(e.target as Element).closest("input, textarea"))) keys(true);
+    };
     const key = (e: KeyboardEvent) => {
       if (shortcut(e)) e.preventDefault();
     };
+    window.addEventListener("pointerdown", pointer, true);
+    window.addEventListener("keydown", moving, true);
     window.addEventListener("keydown", key);
     window.addEventListener("contextmenu", menu);
     return () => {
       window.removeEventListener("focus", focus);
       window.removeEventListener("blur", focus);
+      window.removeEventListener("pointerdown", pointer, true);
+      window.removeEventListener("keydown", moving, true);
       window.removeEventListener("keydown", key);
       window.removeEventListener("contextmenu", menu);
     };

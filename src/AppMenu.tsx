@@ -48,7 +48,7 @@ export function setZoom(to: number) {
 }
 const nextZoom = (d: number) => setZoom(zooms[Math.max(0, Math.min(zooms.length - 1, zooms.indexOf(zoom) + d))] ?? 1);
 
-const lookForUpdate = () => {
+export const lookForUpdate = () => {
   useStore.setState({ settings: "about" });
   void useStore.getState().checkUpdate();
 };

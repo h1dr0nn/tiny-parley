@@ -104,7 +104,7 @@ export function Switch(p: { on: boolean; label: string; onChange: (on: boolean) 
   );
 }
 
-export function Segmented<T extends string>(p: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string>(p: { value: T; options: { value: T; label: ReactNode; /** For a label that is a picture. */ title?: string }[]; onChange: (v: T) => void; label: string }) {
   const box = useRef<HTMLDivElement>(null);
   const i = Math.max(0, p.options.findIndex((o) => o.value === p.value));
   const [pill, setPill] = useState<CSSProperties>({ opacity: 0 });
@@ -131,7 +131,7 @@ export function Segmented<T extends string>(p: { value: T; options: { value: T; 
     >
       <span className="pill" style={pill} />
       {p.options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === p.value} tabIndex={o.value === p.value ? 0 : -1}
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === p.value} aria-label={o.title} title={typeof o.label === "string" ? undefined : o.title} tabIndex={o.value === p.value ? 0 : -1}
           onClick={() => p.onChange(o.value)}>
           {o.label}
         </button>
@@ -179,7 +179,7 @@ export function TextArea(p: { value: string; onChange: (v: string) => void; onDo
 /** Floats next to `anchor`, inside the window, until something outside is pressed. */
 export function Popover(p: { anchor: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode; align?: "start" | "end" | "side"; className?: string; role?: string }) {
   const box = useRef<HTMLDivElement>(null);
-  const [style, setStyle] = useState<CSSProperties>({ visibility: "hidden" });
+  const [style, setStyle] = useState<CSSProperties>({ opacity: 0 }); // not hidden: what is hidden cannot take the focus
   const close = useRef(p.onClose);
   close.current = p.onClose;
   useLeave(box);
@@ -243,7 +243,9 @@ export function Popover(p: { anchor: RefObject<HTMLElement | null>; onClose: () 
 
 export type Item =
   | { label: string; onClick: () => void; icon?: IconName; checked?: boolean; danger?: boolean; hint?: string; color?: string; disabled?: boolean }
-  | { label: string; items: Item[] }
+  | { label: string; items: Item[]; icon?: IconName; hint?: string }
+  /** Set right in the menu, which stays open. */
+  | { label: string; control: ReactNode; icon: IconName }
   | { heading: string }
   | "line";
 
@@ -260,18 +262,19 @@ export function MenuList({ items, onClose, checks, onBack, quiet }: { items: Ite
   };
   useEffect(() => {
     if (quiet) return;
-    const all = box.current?.querySelectorAll<HTMLElement>("[role=menuitem]");
-    const on = box.current?.querySelector<HTMLElement>("[aria-checked=true]") ?? all?.[0];
+    // a submenu that a key opened goes on from its first item; otherwise nothing is chosen yet
+    const plain = onBack ? box.current?.querySelector<HTMLElement>("[role=menuitem]") : box.current;
+    const on = box.current?.querySelector<HTMLElement>("[role=menuitem][aria-checked=true]") ?? plain;
     on?.focus();
     on?.scrollIntoView({ block: "nearest" });
   }, []);
   const move = (d: number) => {
-    const all = [...(box.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])];
+    const all = [...(box.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled), .menu-control button:not(:disabled, [tabindex='-1'])") ?? [])];
     const i = all.indexOf(document.activeElement as HTMLElement);
-    all[(i + d + all.length) % all.length]?.focus();
+    all[i < 0 && d < 0 ? all.length - 1 : (i + d + all.length) % all.length]?.focus();
   };
   return (
-    <div className={cx("menu", checks && "checks")} ref={box}
+    <div className={cx("menu", checks && "checks")} ref={box} tabIndex={-1}
       onKeyDown={(e) => {
         // a submenu is a child of this one for React, wherever it is drawn
         e.stopPropagation();
@@ -288,6 +291,13 @@ export function MenuList({ items, onClose, checks, onBack, quiet }: { items: Ite
           <hr key={i} />
         ) : "heading" in it ? (
           <div key={i} className="menu-heading">{it.heading}</div>
+        ) : "control" in it ? (
+          // what was under the pointer before is not any more
+          <div key={i} className="menu-control" onPointerMove={() => { hover(null); if (document.activeElement?.role === "menuitem") box.current?.focus(); }}>
+            <Icon name={it.icon} size={16} />
+            <span className="grow">{it.label}</span>
+            {it.control}
+          </div>
         ) : "items" in it ? (
           <Fragment key={i}>
             <button ref={sub?.i === i ? from : undefined} type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub?.i === i}
@@ -295,7 +305,9 @@ export function MenuList({ items, onClose, checks, onBack, quiet }: { items: Ite
               onKeyDown={(e) => { if (e.key === "ArrowRight") setSub({ i, keys: true }); }}
               onClick={(e) => { window.clearTimeout(wait.current); setSub({ i, keys: e.detail === 0 }); }}
             >
+              {it.icon && <Icon name={it.icon} size={16} />}
               <span className="grow">{it.label}</span>
+              {it.hint && <span className="hint">{it.hint}</span>}
               <span className="into"><Icon name="chevron" size={13} /></span>
             </button>
             {sub?.i === i && (

@@ -19,10 +19,30 @@ function useDraft(value: string, save: (v: string) => void): [string, (v: string
 export const TEXT_SIZE = 16;
 const [SMALLEST, LARGEST] = [12, 32];
 
+export function ThemePicker({ labels }: { labels?: boolean }) {
+  const { t, app, save } = useStore();
+  const option = (value: Theme, label: string, icon: IconName) => ({ value, title: label, label: labels ? label : <Icon name={icon} size={16} /> });
+  return (
+    <Segmented<Theme> label={t.appearance} value={app?.settings.theme ?? "auto"} onChange={(theme) => void save({ theme })}
+      options={[option("auto", t.systemLang, "auto"), option("light", t.light, "sun"), option("dark", t.dark, "moon")]} />
+  );
+}
+
+export function TextSize() {
+  const { t, app, save } = useStore();
+  const size = app?.settings.textSize || TEXT_SIZE;
+  return (
+    <span className="stepper">
+      <IconButton icon="minus" label={t.smaller} disabled={size <= SMALLEST} onClick={() => void save({ textSize: size - 1 })} />
+      <span className="num">{size}</span>
+      <IconButton icon="plus" label={t.larger} disabled={size >= LARGEST} onClick={() => void save({ textSize: size + 1 })} />
+    </span>
+  );
+}
+
 function General({ s }: { s: Saved }) {
   const { t, app, save, run } = useStore();
   const [terms, setTerms, doneTerms] = useDraft(s.terms.join(", "), (v) => void save({ terms: v.split(",").map((x) => x.trim()).filter(Boolean) }));
-  const size = s.textSize || TEXT_SIZE;
   const pick = async () => {
     const folder = await open({ directory: true, defaultPath: app?.folder });
     if (folder) await save({ folder });
@@ -35,15 +55,10 @@ function General({ s }: { s: Saved }) {
             options={[{ value: "en", label: "English" }, { value: "vi", label: "Tiếng Việt" }]} />
         </Row>
         <Row label={t.appearance}>
-          <Segmented<Theme> label={t.appearance} value={s.theme} onChange={(theme) => void save({ theme })}
-            options={[{ value: "auto", label: t.systemLang }, { value: "light", label: t.light }, { value: "dark", label: t.dark }]} />
+          <ThemePicker labels />
         </Row>
         <Row label={t.textSize} hint={t.textSizeHint}>
-          <span className="stepper">
-            <IconButton icon="minus" label={t.smaller} disabled={size <= SMALLEST} onClick={() => void save({ textSize: size - 1 })} />
-            <span className="num">{size}</span>
-            <IconButton icon="plus" label={t.larger} disabled={size >= LARGEST} onClick={() => void save({ textSize: size + 1 })} />
-          </span>
+          <TextSize />
         </Row>
       </Group>
       {!isPhone && (
