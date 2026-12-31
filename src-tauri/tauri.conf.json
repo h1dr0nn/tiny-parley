@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Tiny Parley",
   "mainBinaryName": "tiny-parley",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "identifier": "com.h1dr0n.tinyparley",
   "build": {
     "beforeDevCommand": "pnpm dev",

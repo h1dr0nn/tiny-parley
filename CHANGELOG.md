@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Until 1.0, a new minor version can change how things work.
 
+## 0.4.4 - 2026-12-31
+
+- Summaries say what was concluded in full sentences instead of repeating what people said word for word
+- Summaries of long recordings cover the whole recording more evenly and no longer say the same thing in two sections
+
 ## 0.4.3 - 2026-12-31
 
 - Added files are ready much sooner: 2 hours and 43 minutes of sound take 4 minutes on an Apple M5
